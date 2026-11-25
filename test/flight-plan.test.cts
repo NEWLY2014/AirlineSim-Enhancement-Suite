@@ -558,3 +558,11 @@ test('unfixed arrivals may differ after submission without triggering fixed-time
     assert.equal(p.submissions.length,0);
     assert.match(p.w.document.querySelector<HTMLElement>('#aes-aircraft-flight-plan-runtime')!.textContent,/completed/);
 });
+
+test('a failed automatic HUB save still opens the flight planner', async t => {
+    const p = page(t,{days:{0:'<div class="block location"><span class="outbound">AAA</span></div>'}});
+    p.failures.set = 'Write failed';
+    await load(p);
+    assert.ok(button(p,'Extract template'));
+    assert.equal(p.saved.paine42aircraftFlightPlanHub123, undefined);
+});

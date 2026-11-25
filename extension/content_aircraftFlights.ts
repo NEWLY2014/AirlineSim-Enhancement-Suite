@@ -839,6 +839,11 @@ function getHubStats(flights: AESModel.AircraftFlight[]) {
 }
 
 function syncFleetHubData(callback: () => void) {
+    const saveFailed = (error: unknown) => {
+        if (!AES.isPageOwner()) return;
+        callback();
+        showAircraftFlightsNotification(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
+    };
     resolveAircraftFleetMatches(function(matches) {
         let changed = false;
 
@@ -866,7 +871,7 @@ function syncFleetHubData(callback: () => void) {
         }
 
         let finish = function() {
-            persistAircraftFlightSummary(callback);
+            persistAircraftFlightSummary(callback, saveFailed);
         };
 
         if (changed && matches.length) {
@@ -878,7 +883,7 @@ function syncFleetHubData(callback: () => void) {
                     if (!pending) {
                         finish();
                     }
-                }, error => showAircraftFlightsNotification(AESI18n.t("Aircraft data could not be read or saved. {0}", {"0": String(error)}), 'error'));
+                }, saveFailed);
             });
             return;
         }

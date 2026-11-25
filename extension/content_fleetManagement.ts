@@ -476,7 +476,11 @@ function fltmng_saveData() {
         if (updated) {aircraftFleetStorageData=updated;fleetBaseline=AES.cloneData(updated);}
         extracting = false;
         if (AES.isPageOwner()) fltmng_display();
-    }).catch(fltmng_extractionFailed);
+    }).catch(error => {
+        if (!AES.isPageOwner()) return;
+        fltmng_displayAircraftProfit();
+        fltmng_extractionFailed(error);
+    });
 }
 
 function fltmng_display() {

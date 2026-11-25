@@ -76,7 +76,12 @@ async function aircraftFlightPlanInit() {
     aircraftFlightPlanState.airline = currentAirline && currentAirline.id ? currentAirline : AES.getAirline();
     aircraftFlightPlanState.notifications = typeof Notifications === 'function' ? new Notifications() : null;
     aircraftFlightPlanState.aircraft = afp_getCurrentAircraft();
-    await afp_saveFlightPlanHubData();
+    try {
+        await afp_saveFlightPlanHubData();
+    } catch (error) {
+        afp_assertPageOwner();
+        afp_notify(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
+    }
 
     let result = await afp_storageGet([afp_getTemplateKey(), afp_getJobKey(), afp_getOffsetDaysKey()]);
     aircraftFlightPlanState.template = afp_normalizeTemplate(result[afp_getTemplateKey()] || null);

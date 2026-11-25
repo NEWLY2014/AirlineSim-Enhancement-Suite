@@ -1,5 +1,19 @@
 const AES_RELEASE_NOTES_STORAGE_KEY = "aesReleaseNotesSeenVersion"
 const AES_RELEASE_NOTES: Record<string, AESModel.ReleaseNotes | undefined> = {
+    "0.9.3": {
+        "title": "Release Notes",
+        "releaseDate": "2026-11-25",
+        "summary": "Improved reliability on fleet and aircraft pages.",
+        "sections": [
+            {
+                "title": "Fixed",
+                "items": [
+                    "Keep cached fleet and flight profits and flight extraction controls visible when an automatic save fails. Flight Planner Assist can still open if saving the detected hub fails.",
+                    "Space queued salary updates from the time each request is sent."
+                ]
+            }
+        ]
+    },
     "0.9.2": {
         "title": "Release Notes",
         "releaseDate": "2026-11-19",

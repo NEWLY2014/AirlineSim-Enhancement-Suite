@@ -143,7 +143,8 @@ test('empty fleet placeholder removes only the current fleet', async t => {
 test('failed fleet reads and writes do not report a successful update', async t => {
     for (const operation of ['get','set'] as const) {
         const original = {fleet:[{aircraftId:9, registration:'OLD',fleet:'Main'}]};
-        const p = fleet(t, aircraftRow(123,'AA-123'), {[fleetKey]:original});
+        const summary = {aircraftId:123,date:'20260908',time:'00:00 UTC',finishedFlights:1,totalFlights:1,profit:125,profitFlights:1};
+        const p = fleet(t, aircraftRow(123,'AA-123'), {[fleetKey]:original,paineaircraftFlights123:summary});
         p.failures[operation] = 'Storage unavailable';
         p.load('content_fleetManagement.js');
         await until(() => p.errors.length);
@@ -151,6 +152,7 @@ test('failed fleet reads and writes do not report a successful update', async t 
         assert.match(p.w.document.querySelector<HTMLElement>('#aes-fleet-extract-status')!.textContent, /Fleet extraction failed/);
         assert.equal(p.w.document.querySelector<HTMLButtonElement>('#aes-fleet-extract')!.disabled, false);
         if (operation === 'get') assert.ok(!p.calls.some(c => c.values?.[fleetKey]));
+        if (operation === 'set') assert.equal(p.w.$('.aes-fleet-extra-cell .good').last().prop('innerText'), '125');
         delete p.failures[operation];
         p.w.document.querySelector<HTMLElement>('#aes-fleet-extract')!.click();
         await until(()=>p.w.document.querySelector<HTMLSelectElement>('#aes-fleet-management-root select'));
@@ -394,4 +396,18 @@ test('sequence validation translates summaries and issue details while preservin
     const text=p.w.document.querySelector<HTMLElement>('.aes-aircraft-flights-sequence-cell')!.textContent;
     assert.ok(text.includes(require('../extension/locales/zh-TW.json')['{0} issues found'].replace('{0}','2')));
     assert.match(text,/BBB/);assert.match(text,/CCC/);assert.doesNotMatch(text,/overlap|mismatch|issues found/i);
+});
+
+test('aircraft profit and extraction controls survive startup summary and fleet save failures', async t => {
+    for (const fleet of [[], [{aircraftId:123,hubOverride:'CCC'}]]) {
+        const p = flights(t, rows, {
+            [fleetKey]:{fleet},
+            paineflightInfo1:{flightId:1,money:{CM5:{Total:125}},date:'20260908',time:'00:00 UTC'}
+        });
+        p.failures.set = 'Write failed';
+        p.load('content_aircraftFlights.js');
+        await until(() => p.w.document.querySelector('.aes-aircraft-flights-extract-btn'));
+        assert.match(p.w.$('.aes-aircraft-flights-extra-cell').text(), /125/);
+        assert.equal(p.saved.paineaircraftFlights123, undefined);
+    }
 });
