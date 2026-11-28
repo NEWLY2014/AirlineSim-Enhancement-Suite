@@ -12,6 +12,13 @@ namespace AESStartup {
     // Bundled separately so a parse failure in helpers cannot disable this UI.
 
     let shown = false;
+    let waitingModule: string | undefined;
+    export function targetReady(module: string) {
+        if (waitingModule !== module) return;
+        document.getElementById('aes-startup-error')?.remove();
+        waitingModule = undefined;
+        shown = false;
+    }
     let version = 'unknown';
     let prefix = '';
     try { const m=chrome.runtime.getManifest();version=m.version_name || m.version;prefix=chrome.runtime.getURL(''); } catch { /* Keep diagnostics usable after invalidation. */ }
@@ -38,6 +45,7 @@ namespace AESStartup {
     export function report(module:string,error:unknown,kind:Kind='init') {
         if(shown)return;
         shown=true;
+        waitingModule = kind === 'target' ? module : undefined;
         const details=JSON.stringify({version,browser:navigator.userAgent,page:location.origin+location.pathname,
             module:sanitize(module),code:'AES_STARTUP_'+kind.toUpperCase(),
             error:sanitize(error instanceof Error?error.message:String(error)),

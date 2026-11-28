@@ -131,7 +131,8 @@
             ],
             "matches": [
                 "https://*.airlinesim.aero/app/fleets*"
-            ]
+            ],
+            "exclude_matches": ["https://*.airlinesim.aero/app/fleets/aircraft/*"]
         },
         {
             "js": [

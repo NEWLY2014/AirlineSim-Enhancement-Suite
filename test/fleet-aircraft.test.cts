@@ -264,6 +264,7 @@ test('aircraft startup waits for profit and fleet reads before replacing a saved
     assert.equal(pending.length,1);
     assert.equal(p.saved.paineaircraftFlights123.profit,777);
     pending.shift()();
+    await until(() => pending.length === 1);
     assert.equal(pending.length,1);
     assert.equal(p.saved.paineaircraftFlights123.profit,777);
     pending.shift()();
@@ -410,4 +411,98 @@ test('aircraft profit and extraction controls survive startup summary and fleet 
         assert.match(p.w.$('.aes-aircraft-flights-extra-cell').text(), /125/);
         assert.equal(p.saved.paineaircraftFlights123, undefined);
     }
+});
+
+test('a fleet redraw retains profit stored only in an older fleet record', async t => {
+    const profit = {date:'20260908', time:'12:00 UTC', totalFlights:1, finishedFlights:1, profitFlights:1, profit:812};
+    const p = fleet(t, aircraftRow(123, 'AA-123'), {[fleetKey]: {fleet:[{aircraftId:123, registration:'AA-123', fleet:'Main', profit}]}});
+    p.load('content_fleetManagement.js');
+    await until(() => p.w.$('.aes-fleet-extra-cell .good').last().prop('innerText') === '812');
+    const native = p.w.document.querySelector('.as-page-fleet-management')!;
+    const replacement = native.cloneNode(true) as Element;
+    replacement.querySelector('#aes-fleet-management-root')!.remove();
+    native.replaceWith(replacement);
+    await until(() => replacement.querySelector('#aes-fleet-management-root select'));
+    assert.equal(p.w.$('.aes-fleet-extra-cell .good').last().prop('innerText'), '812');
+    assert.deepEqual(p.saved[fleetKey].fleet[0].profit, profit);
+});
+
+test('delayed flight rows and a replacement table bind the new records and live controls', async t => {
+    const cached: Record<string, unknown> = {aircraftId:123, profit:777};
+    const p = flights(t, '', {paineaircraftFlights123:cached, paineflightInfo2:{
+        flightId:2, money:{CM5:{Total:95}}, date:'20260908', time:'01:00 UTC'
+    }});
+    p.w.$('h1').text('Aircraft: AA-123 / A320');
+    p.w.$('table').unwrap();
+    p.load('content_aircraftFlights.js');
+    await until(() => p.w.document.querySelector('.aes-aircraft-flights-block'));
+    assert.deepEqual(p.saved.paineaircraftFlights123, cached);
+    p.w.$('tbody').last().append(rows);
+    await until(() => p.saved.paineaircraftFlights123.profit === 95);
+    assert.equal(p.saved.paineaircraftFlights123.registration, 'AA-123');
+    const table = p.w.document.querySelector('#aircraft-flight-instances-table')!;
+    const replacement = table.cloneNode(true) as Element;
+    replacement.querySelector('tbody')!.innerHTML = flightRow(2,'BBB','AAA','08.09. 04:00','08.09. 06:00');
+    table.replaceWith(replacement);
+    await until(() => p.saved.paineaircraftFlights123.totalFlights === 1 && replacement.querySelector('.aes-aircraft-flights-extra-cell'));
+    assert.match(replacement.textContent, /95/);
+    assert.equal(p.w.document.querySelectorAll('.aes-aircraft-flights-block').length, 1);
+});
+
+test('a transient extension storage read failure does not require reinstallation or reload', async t => {
+    const p = flights(t, rows, {paineflightInfo1:{flightId:1, money:{CM5:{Total:125}}, date:'20260908', time:'00:00 UTC'}});
+    const read = p.w.chrome.storage.local.get;
+    let interrupted = false;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (!interrupted && Array.isArray(keys) && keys.includes('paineflightInfo1')) {
+            interrupted = true;
+            p.failures.get = 'Temporary read failure';
+            try { return read(keys, callback); } finally { delete p.failures.get; }
+        }
+        return read(keys, callback);
+    };
+    p.load('content_aircraftFlights.js');
+    await until(() => p.w.document.querySelector('.aes-aircraft-flights-block'));
+    assert.ok(interrupted);
+    assert.equal(p.saved.paineaircraftFlights123.profit, 125);
+});
+
+test('fleet refresh uses the replacement rows when the native table changes during its read', async t => {
+    const p = fleet(t, aircraftRow(123, 'AA-123'));
+    const read = p.w.chrome.storage.local.get;
+    let release: (() => void) | undefined;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (!release && Array.isArray(keys) && keys.includes(fleetKey)) {
+            release = () => read(keys, callback);
+            return;
+        }
+        return read(keys, callback);
+    };
+    p.load('content_fleetManagement.js');
+    await until(() => release);
+    p.w.$('tbody').html(aircraftRow(124, 'AA-124'));
+    release!();
+    await until(() => p.w.document.querySelector('#aes-fleet-management-root select'));
+    assert.deepEqual(p.saved[fleetKey].fleet.map((a: {aircraftId:number}) => a.aircraftId), [124]);
+    assert.equal(p.calls.filter(call => call.values?.[fleetKey]).length, 1);
+});
+
+test('a known airline ID opens the fleet before the navbar name appears and preserves its saved name', async t => {
+    const airline = {id:'42', name:'AES_Airlines', displayName:'AES Airlines', code:'AA'};
+    const p = fleet(t, aircraftRow(123, 'AA-123'), {[fleetKey]:{airline, fleet:[]}});
+    p.w.$('#header').empty();
+    p.load('content_fleetManagement.js');
+    await until(() => p.w.document.querySelector('#aes-fleet-management-root select'));
+    assert.deepEqual(p.saved[fleetKey].airline, airline);
+});
+
+test('permanent failure reading flight profits keeps the previous data and shows copyable diagnostics', async t => {
+    const p = flights(t, rows, {paineaircraftFlights123:{profit:777}});
+    p.load('modules/startup-diagnostics.js');
+    p.failures.get = 'Read failed';
+    p.load('content_aircraftFlights.js');
+    await until(() => p.w.document.querySelector('#aes-startup-error'));
+    assert.match(p.w.$('#aes-startup-error').text(), /could not access saved data/);
+    assert.match(p.w.$('#aes-startup-error').text(), /Copy diagnostics/);
+    assert.equal(p.saved.paineaircraftFlights123.profit, 777);
 });

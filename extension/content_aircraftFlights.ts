@@ -3,7 +3,12 @@
 //MAIN
 //Global vars
 const fleetBaselines = new WeakMap<object, unknown>();
+const flightsPath = location.pathname;
 let summaryBaseline: unknown;
+let sourceTable: Element | null = null;
+let sourceRows: HTMLTableRowElement[] = [];
+let loadingFlights = false;
+let renderedControls: HTMLElement | undefined;
 let aircraftFlightData: AESModel.AircraftFlightData;
 let aircraftFlightAirline: AESModel.Airline;
 let aircraftFleetKey: string;
@@ -23,23 +28,49 @@ let aircraftFlightExtractionState: AESModel.FlightExtractionState = {
 const AIRCRAFT_FLIGHTS_SCRIPT_ENABLED = AES.runContentScript("content_aircraftFlights", function() {
     AES.waitForElement(aircraftFlightsReadyTarget, initializeAircraftFlights, {
         scriptName: "content_aircraftFlights",
+        keepWaiting: true,
         errorMessage: "Aircraft flights insertion target was not found"
     });
-});
+}, {waitForAirlineName:false});
 
-function initializeAircraftFlights() {
+async function initializeAircraftFlights() {
+    if (loadingFlights || aircraftFlightExtractionState.running || !AES.isPageOwner()) return;
+    loadingFlights = true;
+    try {
+        sourceTable = document.querySelector('#aircraft-flight-instances-table');
+        sourceRows = Array.from(sourceTable!.querySelectorAll<HTMLTableRowElement>('tbody tr'));
+        watchAircraftFlightsTableLayout();
+        await loadAircraftFlights();
+    } finally {
+        loadingFlights = false;
+        if (AES.isPageOwner()) refreshReplacedFlightTable();
+    }
+}
+
+function refreshReplacedFlightTable() {
+    const table = document.querySelector('#aircraft-flight-instances-table');
+    if (location.pathname !== flightsPath || !table || loadingFlights || aircraftFlightExtractionState.running) return;
+    if (!matchesFlightRows(table) && aircraftFlightsReadyTarget()) {
+        AES.tryRun('content_aircraftFlights', initializeAircraftFlights);
+    }
+}
+
+function matchesFlightRows(table: Element) {
+    const rows = table.querySelectorAll('tbody tr');
+    return sourceTable === table && sourceRows.length === rows.length && sourceRows.every((row, i) => row === rows[i]);
+}
+
+function loadAircraftFlights() {
     aircraftFlightData = getData();
-    let currentAirline = AES.getCurrentAirline();
-    aircraftFlightAirline = currentAirline && currentAirline.id ? currentAirline : AES.getAirline();
+    aircraftFlightAirline = AES.getCurrentAirline();
     aircraftFleetKey = aircraftFlightData.server + aircraftFlightAirline.id + 'aircraftFleet';
     aircraftFlightNotifications = typeof Notifications === 'function' ? new Notifications() : null;
 
-    //Async start
-    getStorageData();
+    return getStorageData();
 }
 
 function aircraftFlightsReadyTarget() {
-    return $('#aircraft-flight-instances-table').length && $('h1 span').length;
+    return $('#aircraft-flight-instances-table').length && $('h1').length && AES.hasAircraftPageContext(true);
 }
 
 if (AIRCRAFT_FLIGHTS_SCRIPT_ENABLED) {
@@ -54,7 +85,7 @@ if (AIRCRAFT_FLIGHTS_SCRIPT_ENABLED) {
     });
 }
 
-function getStorageData() {
+async function getStorageData() {
     let keys = [];
     for (let i = 0; i < aircraftFlightData.flights.length; i++) {
         let key = aircraftFlightData.server + 'flightInfo' + aircraftFlightData.flights[i].id;
@@ -63,43 +94,45 @@ function getStorageData() {
     let flightPlanHubKey = aircraftFlightData.server + aircraftFlightAirline.id + 'aircraftFlightPlanHub' + aircraftFlightData.aircraftId;
     const summaryKey = aircraftFlightData.server + aircraftFlightData.type + aircraftFlightData.aircraftId;
     keys.push(flightPlanHubKey,summaryKey);
-    chrome.storage.local.get(keys, function(result) {
-        if (!storageCallbackSucceeded()) return;
-        AES.tryRun("content_aircraftFlights", function() {
-        summaryBaseline = AES.cloneData(result[summaryKey]);
-        const flightPlanHubData: unknown = result[flightPlanHubKey];
-        if (
-            AES.isRecord(flightPlanHubData) &&
-            flightPlanHubData.type === 'aircraftFlightPlanHub' &&
-            String(flightPlanHubData.aircraftId) === String(aircraftFlightData.aircraftId) &&
-            typeof flightPlanHubData.hub === 'string' && flightPlanHubData.hub
-        ) {
-            aircraftFlightData.hubCounts = AES.isRecord(flightPlanHubData.counts) ? Object.fromEntries(Object.entries(flightPlanHubData.counts).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]))) : {};
-            aircraftFlightData.hubDetected = flightPlanHubData.hub;
-            aircraftFlightData.hubEffective = flightPlanHubData.hub;
-            aircraftFlightData.hubDetectionSource = 'flightPlan';
+    let result: Record<string, unknown>;
+    try {
+        result = await AES.readAircraftPageData(keys);
+    } catch (error) {
+        if (!AES.isPageOwner()) return;
+        if (typeof AESStartup !== 'undefined') AESStartup.report('content_aircraftFlights', error, 'storage');
+        else AES.reportContentScriptError('content_aircraftFlights', error);
+        return;
+    }
+    summaryBaseline = AES.cloneData(result[summaryKey]);
+    const flightPlanHubData: unknown = result[flightPlanHubKey];
+    if (
+        AES.isRecord(flightPlanHubData) &&
+        flightPlanHubData.type === 'aircraftFlightPlanHub' &&
+        String(flightPlanHubData.aircraftId) === String(aircraftFlightData.aircraftId) &&
+        typeof flightPlanHubData.hub === 'string' && flightPlanHubData.hub
+    ) {
+        aircraftFlightData.hubCounts = AES.isRecord(flightPlanHubData.counts) ? Object.fromEntries(Object.entries(flightPlanHubData.counts).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1]))) : {};
+        aircraftFlightData.hubDetected = flightPlanHubData.hub;
+        aircraftFlightData.hubEffective = flightPlanHubData.hub;
+        aircraftFlightData.hubDetectionSource = 'flightPlan';
+    }
+    for (const flight of aircraftFlightData.flights) {
+        const stored = result[aircraftFlightData.server + 'flightInfo' + flight.id];
+        if (!AES.isRecord(stored) || !AES.isRecord(stored.money) ||
+            !AES.isRecord(stored.money.CM5) || typeof stored.money.CM5.Total !== 'number' ||
+            !Number.isFinite(stored.money.CM5.Total) || typeof stored.date !== 'string' || typeof stored.time !== 'string') {
+            continue;
         }
-        for (let flightInfo in result) {
-            const stored: unknown = result[flightInfo];
-            if (!AES.isRecord(stored) || !AES.isRecord(stored.money) ||
-                !AES.isRecord(stored.money.CM5) || typeof stored.money.CM5.Total !== 'number' ||
-                !Number.isFinite(stored.money.CM5.Total) || typeof stored.date !== 'string' || typeof stored.time !== 'string') {
-                continue;
-            }
-            for (let i = 0; i < aircraftFlightData.flights.length; i++) {
-                if (aircraftFlightData.flights[i].id == stored.flightId) {
-                    aircraftFlightData.flights[i].data = { money: { CM5: { Total: stored.money.CM5.Total } }, date: stored.date, time: stored.time };
-                }
-            }
-        }
+        if (flight.id == stored.flightId) flight.data = { money: { CM5: { Total: stored.money.CM5.Total } }, date: stored.date, time: stored.time };
+    }
 
-        //Async
-        getTotalProfit();
-        });
-    });
+    getTotalProfit();
+    if (!sourceTable?.isConnected || !matchesFlightRows(sourceTable)) return;
+    if (sourceRows.length) await syncFleetHubData();
+    display();
 }
 
-function getTotalProfit(persist = true) {
+function getTotalProfit() {
     let profit = 0;
     let profitFlights = 0;
     aircraftFlightData.flights.forEach(function(value) {
@@ -113,12 +146,6 @@ function getTotalProfit(persist = true) {
     });
     aircraftFlightData.profit = profit;
     aircraftFlightData.profitFlights = profitFlights;
-    //Async
-    if(persist) saveData();
-}
-
-function saveData() {
-    syncFleetHubData(display);
 }
 
 function persistAircraftFlightSummary(callback?: () => void, failed?: (error: Error) => void) {
@@ -208,6 +235,7 @@ function display() {
         tableWell
     );
     $('.aes-aircraft-flights-block').remove();
+    renderedControls = content[0];
     AES.markOwnedElements(content);
     let insertionTarget = $('#aircraft-flight-instances-table').closest('.as-table-well');
     if (insertionTarget.length) {
@@ -216,11 +244,7 @@ function display() {
         return;
     }
 
-    let fallbackTarget = $('.as-page-aircraft > .row:first > .col-md-10:first');
-    if (!fallbackTarget.length) {
-        throw new Error(AESI18n.t("Aircraft flights insertion target was not found"));
-    }
-    fallbackTarget.prepend(content);
+    $('#aircraft-flight-instances-table').before(content);
     updateFlightExtractionDisplay();
 }
 
@@ -303,6 +327,8 @@ async function startFlightProfitExtraction(type: 'all' | 'finished') {
             total: flights.length,
         });
         console.error('[AES] Flight data extraction failed', error);
+    } finally {
+        if (AES.isPageOwner()) refreshReplacedFlightTable();
     }
 }
 
@@ -328,7 +354,8 @@ function getFlightsForProfitExtraction(type: 'all' | 'finished') {
 
 async function extractAllFlightProfit(type: 'all' | 'finished', progressCallback?: (progress: AESModel.FlightExtractionProgress) => void) {
     const flights = getFlightsForProfitExtraction(type);
-    const current = AESRead.context();
+    const samePage = AESRead.context();
+    const current = () => samePage() && !!sourceTable?.isConnected && matchesFlightRows(sourceTable);
     let failed = 0;
     let lastError = '';
     let opened = 0;
@@ -356,14 +383,13 @@ async function extractAllFlightProfit(type: 'all' | 'finished', progressCallback
 
     }
 
-    if (current()) {
-        getTotalProfit(false);
-        await new Promise<void>((resolve,reject)=>persistAircraftFlightSummary(resolve,reject));
-        if(!current()) throw new Error(AESI18n.t("Page ownership or airline changed"));
-        displayFlightProfit();
-        const validation=validateFlightSequence(aircraftFlightData.flights);
-        $('.aes-aircraft-flights-table').replaceWith($('<div class="as-table-well aes-aircraft-flights-summary aes-aircraft-flights-table"></div>').append(buildTable(validation)));
-    }
+    if (!current()) throw new Error(AESI18n.t("Page ownership or airline changed"));
+    getTotalProfit();
+    await new Promise<void>((resolve,reject)=>persistAircraftFlightSummary(resolve,reject));
+    if (!current()) throw new Error(AESI18n.t("Page ownership or airline changed"));
+    displayFlightProfit();
+    const validation=validateFlightSequence(aircraftFlightData.flights);
+    $('.aes-aircraft-flights-table').replaceWith($('<div class="as-table-well aes-aircraft-flights-summary aes-aircraft-flights-table"></div>').append(buildTable(validation)));
     return {
         failed: failed,
         lastError: lastError,
@@ -435,7 +461,6 @@ function displayFlightProfit() {
     });
     AES.markOwnedElements($('.aes-aircraft-flights-extra-header, .aes-aircraft-flights-extra-cell', table));
     reconcileAircraftFlightsTableLayout();
-    watchAircraftFlightsTableLayout();
 }
 
 function getAircraftFlightsLogicalColumnCount(row: HTMLElement) {
@@ -482,18 +507,24 @@ function reconcileAircraftFlightsTableLayout() {
 }
 
 function watchAircraftFlightsTableLayout() {
-    let table = document.querySelector('#aircraft-flight-instances-table');
-    if (!table || typeof MutationObserver === 'undefined') {
+    if (aircraftFlightsTableLayoutObserver || typeof MutationObserver === 'undefined') {
         return;
     }
-
-    if (aircraftFlightsTableLayoutObserver) {
-        aircraftFlightsTableLayoutObserver.disconnect();
-    }
-    aircraftFlightsTableLayoutObserver = new MutationObserver(function() {
-        if (AES.isPageOwner()) reconcileAircraftFlightsTableLayout();
+    aircraftFlightsTableLayoutObserver = new MutationObserver(function(mutations) {
+        if (!AES.isPageOwner() || location.pathname !== flightsPath) return;
+        const current = document.querySelector('#aircraft-flight-instances-table');
+        if (!current) return;
+        if (current !== sourceTable || mutations.some(mutation => mutation.type === 'childList' &&
+            (mutation.target === current || (mutation.target instanceof HTMLTableSectionElement && mutation.target.parentElement === current)))) {
+            refreshReplacedFlightTable();
+        }
+        if (renderedControls && !renderedControls.isConnected) {
+            $('.aes-aircraft-flights-block').remove();
+            (current.closest('.as-table-well') || current).before(renderedControls);
+        }
+        if (!loadingFlights && mutations.some(mutation => current.contains(mutation.target))) reconcileAircraftFlightsTableLayout();
     });
-    aircraftFlightsTableLayoutObserver.observe(table, {
+    aircraftFlightsTableLayoutObserver.observe(document.body, {
         attributeFilter: ['colspan'],
         attributes: true,
         childList: true,
@@ -838,58 +869,31 @@ function getHubStats(flights: AESModel.AircraftFlight[]) {
     };
 }
 
-function syncFleetHubData(callback: () => void) {
-    const saveFailed = (error: unknown) => {
-        if (!AES.isPageOwner()) return;
-        callback();
-        showAircraftFlightsNotification(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
-    };
-    resolveAircraftFleetMatches(function(matches) {
-        let changed = false;
-
-        matches.forEach(function(match) {
-            if ((match.aircraft.hubDetected || '') != (aircraftFlightData.hubDetected || '')) {
-                match.aircraft.hubDetected = aircraftFlightData.hubDetected || '';
-                changed = true;
+async function syncFleetHubData() {
+    try {
+        const matches = await readAircraftFleetMatches();
+        if (!sourceTable?.isConnected || !matchesFlightRows(sourceTable)) return;
+        for (const match of matches) {
+            const aircraft = match.aircraft;
+            const detected = aircraftFlightData.hubDetected || '';
+            const source = aircraftFlightData.hubDetectionSource || 'flights';
+            const changed = (aircraft.hubDetected || '') !== detected || aircraft.hubDetectionSource !== source ||
+                (!aircraft.hubOverride && (aircraft.hubEffective || '') !== detected);
+            aircraftFlightData.hubOverride = aircraft.hubOverride || '';
+            aircraftFlightData.hubEffective = aircraft.hubOverride || detected;
+            if (changed) {
+                aircraft.hubDetected = detected;
+                aircraft.hubDetectionSource = source;
+                if (!aircraft.hubOverride) aircraft.hubEffective = detected;
+                await AES.patchRecord(match.key, fleetBaselines.get(match.fleetData), match.fleetData);
             }
-            if ((match.aircraft.hubDetectionSource || '') != (aircraftFlightData.hubDetectionSource || 'flights')) {
-                match.aircraft.hubDetectionSource = aircraftFlightData.hubDetectionSource || 'flights';
-                changed = true;
-            }
-            if (!match.aircraft.hubOverride && (match.aircraft.hubEffective || '') != (match.aircraft.hubDetected || '')) {
-                match.aircraft.hubEffective = match.aircraft.hubDetected || '';
-                changed = true;
-            }
-        });
-
-        if (matches.length) {
-            aircraftFlightData.hubOverride = matches[0].aircraft.hubOverride || '';
-            aircraftFlightData.hubEffective = matches[0].aircraft.hubOverride || matches[0].aircraft.hubEffective || matches[0].aircraft.hubDetected || aircraftFlightData.hubDetected || '';
-        } else {
-            aircraftFlightData.hubOverride = '';
-            aircraftFlightData.hubEffective = aircraftFlightData.hubDetected || '';
         }
-
-        let finish = function() {
-            persistAircraftFlightSummary(callback, saveFailed);
-        };
-
-        if (changed && matches.length) {
-            let pending = matches.length;
-            matches.forEach(function(match) {
-                void AES.patchRecord(match.key, fleetBaselines.get(match.fleetData), match.fleetData).then(function() {
-                    if (!storageCallbackSucceeded()) return;
-                    pending--;
-                    if (!pending) {
-                        finish();
-                    }
-                }, saveFailed);
-            });
-            return;
+        if (sourceTable.isConnected && matchesFlightRows(sourceTable)) {
+            await new Promise<void>((resolve, reject) => persistAircraftFlightSummary(resolve, reject));
         }
-
-        finish();
-    });
+    } catch (error) {
+        if (AES.isPageOwner()) showAircraftFlightsNotification(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
+    }
 }
 
 function updateHubOverride(override: string) {
@@ -958,40 +962,35 @@ function refreshHubSummary() {
     $('#aes-aircraft-hub-effective').text(aircraftFlightData.hubEffective || aircraftFlightData.hubDetected || '--');
 }
 
+async function readAircraftFleetMatches(): Promise<AESModel.AircraftFleetMatch[]> {
+    const result = await AES.readAircraftPageData([aircraftFleetKey]);
+    const fleetData = AES.readFleetRecord(result[aircraftFleetKey]);
+    const aircraft = fleetData?.fleet.find(item => item.aircraftId == aircraftFlightData.aircraftId);
+    if (!fleetData || !aircraft) return [];
+    fleetBaselines.set(fleetData, AES.cloneData(fleetData));
+    return [{ key: aircraftFleetKey, fleetData, aircraft }];
+}
+
 function resolveAircraftFleetMatches(callback: (matches: AESModel.AircraftFleetMatch[]) => void) {
-    chrome.storage.local.get([aircraftFleetKey], function(result) {
-        if (!storageCallbackSucceeded()) return;
-        let matches: AESModel.AircraftFleetMatch[] = [];
-        let fleetData = AES.readFleetRecord(result[aircraftFleetKey]);
-        if (fleetData && Array.isArray(fleetData.fleet)) {
-            let aircraft = fleetData.fleet.find(function(item) {
-                return item.aircraftId == aircraftFlightData.aircraftId;
-            }) || null;
-            if (aircraft) {
-                matches.push({
-                    key: aircraftFleetKey,
-                    fleetData: fleetData,
-                    aircraft: aircraft
-                });
-            }
-        }
-        matches.forEach(match => fleetBaselines.set(match.fleetData, AES.cloneData(match.fleetData)));
-        callback(matches);
+    void readAircraftFleetMatches().then(callback).catch(error => {
+        if (AES.isPageOwner()) AES.reportContentScriptError('content_aircraftFlights', error);
     });
 }
 
 function getAircraftInfo() {
-    let span = $('h1 span');
+    const heading = $('h1').first();
+    const span = heading.find('span');
+    const [registration, equipment] = heading.text().replace(/^[^:]*:/, '').split('/').map(value => value.trim());
     return {
-        registration: $(span[0]).text().trim(),
-        equipment: $(span[1]).text().trim()
+        registration: $(span[0]).text().trim() || registration || '',
+        equipment: $(span[1]).text().trim() || equipment || ''
     }
 }
 
 function getAircraftId() {
-    let url = window.location.pathname;
-    let a = url.split('/');
-    return parseInt(a[a.length - 2], 10);
+    const match = location.pathname.match(/^\/app\/fleets\/aircraft\/(\d+)\/1(?:[;/]|$)/);
+    if (!match) throw new Error(AESI18n.t('Aircraft flights insertion target was not found'));
+    return Number(match[1]);
 }
 
 function formatMoney(value: number) {

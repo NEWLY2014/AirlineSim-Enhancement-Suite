@@ -20,6 +20,7 @@ class FlightPlanCancelled extends Error {}
 let activeRun: { job: AESModel.FlightPlanJob; cancelled: boolean; controller: AbortController } | null = null;
 let startingJob = false;
 let hubSaveRunning = false, hubSaveNeeded = false;
+let renderedPanel: HTMLElement | undefined;
 let jobToken: string | null = null;
 
 function afp_assertPageOwner() {
@@ -50,9 +51,11 @@ const AIRCRAFT_FLIGHT_PLAN_SCRIPT_ENABLED = AES.runContentScript("content_aircra
     AES.waitForElement(aircraftFlightPlanReadyTarget, function() {
         return aircraftFlightPlanInit();
     }, {
-        scriptName: "content_aircraftFlightPlan"
+        scriptName: "content_aircraftFlightPlan",
+        keepWaiting: true,
+        errorMessage: "Flight Plan Assistant insertion target was not found"
     });
-});
+}, {waitForAirlineName:false});
 
 if (AIRCRAFT_FLIGHT_PLAN_SCRIPT_ENABLED) {
     AES.whenPageOwnershipLost(function() {
@@ -72,8 +75,7 @@ async function aircraftFlightPlanInit() {
     }
 
     aircraftFlightPlanState.server = AES.getServerName();
-    let currentAirline = AES.getCurrentAirline();
-    aircraftFlightPlanState.airline = currentAirline && currentAirline.id ? currentAirline : AES.getAirline();
+    aircraftFlightPlanState.airline = AES.getCurrentAirline();
     aircraftFlightPlanState.notifications = typeof Notifications === 'function' ? new Notifications() : null;
     aircraftFlightPlanState.aircraft = afp_getCurrentAircraft();
     try {
@@ -83,7 +85,15 @@ async function aircraftFlightPlanInit() {
         afp_notify(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
     }
 
-    let result = await afp_storageGet([afp_getTemplateKey(), afp_getJobKey(), afp_getOffsetDaysKey()]);
+    let result: Record<string, unknown>;
+    try {
+        result = await AES.readAircraftPageData([afp_getTemplateKey(), afp_getJobKey(), afp_getOffsetDaysKey()]);
+    } catch (error) {
+        if (!AES.isPageOwner()) return;
+        if (typeof AESStartup !== 'undefined') AESStartup.report('content_aircraftFlightPlan', error, 'storage');
+        else AES.reportContentScriptError('content_aircraftFlightPlan', error);
+        return;
+    }
     aircraftFlightPlanState.template = afp_normalizeTemplate(result[afp_getTemplateKey()] || null);
     aircraftFlightPlanState.job = afp_normalizeJob(result[afp_getJobKey()]);
     aircraftFlightPlanState.jobInvalid = result[afp_getJobKey()] != null && !aircraftFlightPlanState.job;
@@ -94,14 +104,28 @@ async function aircraftFlightPlanInit() {
         // still follow the existing re-extraction migration path.
         const storedTemplate = result[afp_getTemplateKey()];
         if (AES.isRecord(storedTemplate) && storedTemplate.schemaVersion !== AIRCRAFT_FLIGHT_PLAN_TEMPLATE_VERSION) {
-            await afp_storageRemove([afp_getTemplateKey()]);
+            try {
+                await afp_storageRemove([afp_getTemplateKey()]);
+            } catch (error) {
+                afp_assertPageOwner();
+                afp_setRuntimeMessage(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
+            }
         }
     } else {
         aircraftFlightPlanState.templateStale = false;
     }
 
-    if (aircraftFlightPlanState.job && String(aircraftFlightPlanState.job.targetAircraftId) === aircraftFlightPlanState.aircraft.id) {
-        await afp_jobMessage('claim');
+    const job = aircraftFlightPlanState.job;
+    if (job && String(job.targetAircraftId) === aircraftFlightPlanState.aircraft.id && job.status !== 'done' && job.status !== 'error') {
+        try {
+            await afp_jobMessage('claim');
+        } catch (error) {
+            afp_assertPageOwner();
+            afp_setRuntimeMessage(String(error), 'error');
+            afp_renderPanel();
+            afp_watchFlightPlanHubData();
+            return;
+        }
     }
     afp_renderPanel();
     afp_watchFlightPlanHubData();
@@ -109,7 +133,7 @@ async function aircraftFlightPlanInit() {
 }
 
 function aircraftFlightPlanReadyTarget() {
-    return afp_getAssignPanel().length && afp_getVisualPlan().length;
+    return afp_getAssignPanel().length && afp_getVisualPlan().length && AES.hasAircraftPageContext(false);
 }
 
 function afp_getTemplateKey() {
@@ -228,7 +252,14 @@ function afp_watchFlightPlanHubData() {
     if (aircraftFlightPlanState.hubObserver) {
         aircraftFlightPlanState.hubObserver.disconnect();
     }
-    aircraftFlightPlanState.hubObserver = new MutationObserver(function() {
+    const aircraftPath = location.pathname;
+    aircraftFlightPlanState.hubObserver = new MutationObserver(function(mutations) {
+        if (!AES.isPageOwner() || location.pathname !== aircraftPath) return;
+        const currentPlan = afp_getVisualPlan();
+        if (!currentPlan.length) return;
+        if (!renderedPanel?.isConnected && afp_getAssignPanel().length) afp_renderPanel();
+        if (visualPlan[0] === currentPlan[0] && !mutations.some(mutation => currentPlan[0].contains(mutation.target))) return;
+        visualPlan = currentPlan;
         hubSaveNeeded = true;
         if (hubSaveRunning) return;
         hubSaveRunning = true;
@@ -244,7 +275,7 @@ function afp_watchFlightPlanHubData() {
             } finally {hubSaveRunning = false;}
         })();
     });
-    aircraftFlightPlanState.hubObserver.observe(visualPlan[0], {
+    aircraftFlightPlanState.hubObserver.observe(document.body, {
         childList: true,
         subtree: true,
     });
@@ -308,6 +339,8 @@ function afp_clearRuntimeMessage() {
 }
 
 function afp_getAssignPanel() {
+    const formPanel = afp_getExistingSelect().closest('.as-panel');
+    if (formPanel.length) return formPanel;
     let heading = $('h3').filter(function() {
         return $(this).text().trim() === 'Assign a new flight';
     }).first();
@@ -483,6 +516,7 @@ function afp_renderPanel() {
     );
 
     let transferHeading = afp_getTransferHeading();
+    renderedPanel = panel[0];
     AES.markOwnedElements(panel);
     if (transferHeading.length) {
         transferHeading.before(panel);

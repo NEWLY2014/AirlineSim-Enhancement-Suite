@@ -566,3 +566,45 @@ test('a failed automatic HUB save still opens the flight planner', async t => {
     assert.ok(button(p,'Extract template'));
     assert.equal(p.saved.paine42aircraftFlightPlanHub123, undefined);
 });
+
+test('a restored second planner tab shows the owner conflict without resuming the job', async t => {
+    const stored = job();
+    const p = page(t, {data:{[templateKey]:template(), [jobKey]:stored}});
+    const send = p.w.chrome.runtime.sendMessage!;
+    let claims = 0;
+    p.w.chrome.runtime.sendMessage = (message, reply) => {
+        if (message.op !== 'claim') return send(message, reply);
+        claims++;
+        reply({ok:false, error:'Scheduling is controlled by another tab.'});
+    };
+    await load(p);
+    assert.match(p.w.$('#aes-aircraft-flight-plan-runtime').text(), /another tab/);
+    assert.deepEqual(p.saved[jobKey], stored);
+    assert.equal(p.submissions.length, 0);
+    assert.equal(claims, 1);
+});
+
+test('the planner survives a native panel redraw without rerunning scheduling', async t => {
+    const p = page(t);
+    p.w.$('h3').first().text('Assign flight');
+    await load(p);
+    const main = p.w.document.querySelector('#aes-aircraft-flight-plan-panel')!;
+    const oldVisual = p.w.document.querySelector('.visual-flight-plan')!;
+    main.remove();
+    oldVisual.replaceWith(oldVisual.cloneNode(true));
+    await until(() => p.w.document.querySelector('#aes-aircraft-flight-plan-panel'));
+    button(p,'Extract template')!.click();
+    await until(() => p.w.$('#aes-aircraft-flight-plan-runtime').text() !== '');
+    assert.equal(p.submissions.length, 0);
+});
+
+test('a failed outdated template cleanup leaves the planner and original template available', async t => {
+    const old = template({schemaVersion:2});
+    const p = page(t, {data:{[templateKey]:old}});
+    p.failures.remove = 'Unable to remove old template';
+    await load(p);
+    assert.deepEqual(p.saved[templateKey], old);
+    assert.equal(button(p,'Start scheduling')!.disabled, true);
+    assert.equal(button(p,'Extract template')!.disabled, false);
+    assert.match(p.w.$('#aes-aircraft-flight-plan-runtime').text(), /could not be read or saved/i);
+});

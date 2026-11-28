@@ -136,6 +136,16 @@ class AES {
         return result;
     }
 
+    static #cacheAirlineLookup(key: string, airlines: Record<string, AESModel.StoredAirline>) {
+        try {
+            localStorage.setItem(key, JSON.stringify(airlines));
+        } catch (error) {
+            // The game's origin may have exhausted or disabled Web Storage. The
+            // airline resolved from the page still identifies the extension data.
+            console.warn('[AES] Unable to cache the airline lookup.', error);
+        }
+    }
+
 
     // The new header is rendered asynchronously and uses CSS modules. Match the
     // semantic class prefix, never the generated hash or Base UI element IDs.
@@ -322,7 +332,7 @@ class AES {
         serverAirlinesData[name].id = id;
         serverAirlinesData[name].code = code;
 
-        localStorage.setItem(serverKey, JSON.stringify(serverAirlinesData));
+        AES.#cacheAirlineLookup(serverKey, serverAirlinesData);
 
         return { id: id, code: code, name: name, displayName: displayName };
     }
@@ -379,7 +389,7 @@ class AES {
             }
         }
 
-        if (name) {
+        if (name && (!data || (id && data.id !== id) || (code && data.code !== code))) {
             if (typeof serverAirlinesData[name] !== 'object' || serverAirlinesData[name] === null) {
                 serverAirlinesData[name] = {};
             }
@@ -389,7 +399,7 @@ class AES {
             if (code) {
                 serverAirlinesData[name].code = code;
             }
-            localStorage.setItem(serverKey, JSON.stringify(serverAirlinesData));
+            AES.#cacheAirlineLookup(serverKey, serverAirlinesData);
         }
 
         return {
@@ -543,6 +553,32 @@ class AES {
         }
 
         throw new Error(AESI18n.t("Unable to read frontendSettings.server.time. Check AES.getServerDate()"))
+    }
+
+    static hasAircraftPageContext(needsServerTime: boolean) {
+        return /^\d+$/.test(AES.getCurrentAirline().id || '') &&
+            (!needsServerTime || !!AES.#getServerDateFromFrontendSettings());
+    }
+
+    /** Retry a failed read once on the same page. Never treat a failure as an empty record. */
+    static async readAircraftPageData(keys: string[]) {
+        const href = location.href;
+        for (let attempt = 0; ; attempt++) {
+            if (!AES.isPageOwner() || location.href !== href) throw new Error(AESI18n.t('The page changed.'));
+            try {
+                return await new Promise<Record<string, unknown>>((resolve, reject) => {
+                    chrome.storage.local.get(keys, result => {
+                        const error = chrome.runtime.lastError;
+                        if (error) reject(new Error(error.message));
+                        else if (!AES.isPageOwner() || location.href !== href) reject(new Error(AESI18n.t('The page changed.')));
+                        else resolve(result);
+                    });
+                });
+            } catch (error) {
+                if (attempt) throw error;
+                await AES.sleep(150);
+            }
+        }
     }
 
     static #getServerDateFromFrontendSettings() {
@@ -734,6 +770,7 @@ class AES {
             }
 
             cleanup();
+            if (options.keepWaiting && typeof AESStartup !== 'undefined') AESStartup.targetReady(scriptName);
             AES.tryRun(scriptName, function() {
                 return callback(foundTarget);
             });
@@ -743,7 +780,7 @@ class AES {
         if (!tryStart()) {
             if (typeof MutationObserver === "function" && root) {
                 observer = new MutationObserver(() => { tryStart(); });
-                observer.observe(root, { childList: true, subtree: true, attributes: true });
+                observer.observe(root, { childList: true, subtree: true, attributes: true, characterData: true });
             } else {
                 const retry = function() {
                     if (tryStart()) {
@@ -757,7 +794,7 @@ class AES {
             if (timeout > 0) {
                 timeoutTimer = window.setTimeout(function() {
                     if (tryStart()) return;
-                    cleanup();
+                    if (!options.keepWaiting) cleanup();
                     if (typeof options.onTimeout === "function") {
                         AES.tryRun(scriptName, options.onTimeout);
                     } else if (options.errorMessage) {
@@ -1042,7 +1079,7 @@ class AES {
      * @param {object} options
      * @returns {boolean}
      */
-    static runContentScript(scriptName: string, initializer: AESModel.Initializer, options?: { ready?: boolean }) {
+    static runContentScript(scriptName: string, initializer: AESModel.Initializer, options?: { ready?: boolean; waitForAirlineName?: boolean }) {
         const allowed = AES.shouldRunContentScript(scriptName);
         if (!allowed) {
             return false;
@@ -1065,13 +1102,15 @@ class AES {
         };
         const run = function() {
             AESI18n.whenReady(()=>{
+                if (!AES.isPageOwner()) return;
                 // The new React header initially renders an empty enterprise selector.
                 // Page tables can already exist at that point; wait before choosing
                 // storage keys so the first load never saves under an empty airline.
-                if (!scriptName.startsWith('module:') && document.getElementById('header') &&
+                if (options?.waitForAirlineName !== false && !scriptName.startsWith('module:') && document.getElementById('header') &&
                     AES.getFrontendSettings().fixedEnterpriseId && !AES.getNavbarAirline().displayName) {
                     AES.waitForElement(() => !!AES.getNavbarAirline().displayName, initialize, {
                         scriptName,
+                        keepWaiting: true,
                         errorMessage: 'Current airline header did not finish loading'
                     });
                     return;

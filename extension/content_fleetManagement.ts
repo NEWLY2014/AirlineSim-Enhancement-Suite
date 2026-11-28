@@ -15,17 +15,19 @@ const FLEET_MANAGEMENT_SCRIPT_ENABLED = AES.runContentScript("content_fleetManag
         fltmng_mountExtractionControls();
         AES.waitForElement(fltmng_getFleetManagementReadyTarget, initializeFleetManagement, {
             scriptName: 'content_fleetManagement',
-            onTimeout: () => fltmng_extractionFailed(new Error(AESI18n.t('Fleet table not found. Wait for the aircraft list to load, then retry.')))
+            keepWaiting: true,
+            errorMessage: 'Fleet table not found. Wait for the aircraft list to load, then retry.'
         });
     }, {
         scriptName: "content_fleetManagement",
+        keepWaiting: true,
         onTimeout: function() {
             if (fltmng_fleetManagementPageOpen()) {
                 throw new Error(AESI18n.t("Fleet management insertion target .as-page-fleet-management > h1 was not found"));
             }
         }
     });
-});
+}, {waitForAirlineName:false});
 
 function initializeFleetManagement() {
     try {
@@ -41,14 +43,19 @@ function initializeFleetManagement() {
         // Re-extraction must read the native column indexes, not AES's inserted cells.
         fltmng_getTable().find('.aes-fleet-extra-header, .aes-fleet-extra-cell').remove();
         aircraftData = [];
-        let currentAirline = AES.getCurrentAirline();
-        airline = currentAirline && currentAirline.id ? currentAirline : AES.getAirline();
+        airline = AES.getCurrentAirline();
         server = AES.getServerName();
         date = AES.getServerDate()
 
         fltmng_getData();
-        //Async start
-        fltmng_getStorageData();
+        const table = fltmng_getTable()[0];
+        const rows = table.querySelectorAll('tbody tr');
+        const sameRows = () => {
+            if (!table.isConnected) return false;
+            const current = table.querySelectorAll('tbody tr');
+            return rows.length === current.length && Array.from(rows).every((row, index) => current[index] === row);
+        };
+        fltmng_getStorageData(sameRows);
     } catch (error) { fltmng_extractionFailed(error); }
 }
 
@@ -104,7 +111,7 @@ function fltmng_fleetManagementPageOpen() {
 }
 
 function fltmng_getFleetManagementReadyTarget() {
-    return $('.as-page-fleet-management h1').length && fltmng_getTable().find('tbody tr').length;
+    return $('.as-page-fleet-management h1').length && fltmng_getTable().find('tbody tr').length && AES.hasAircraftPageContext(true);
 }
 
 function fltmng_getData() {
@@ -312,7 +319,7 @@ function fltmng_getScheduleStateLabel(row: HTMLTableRowElement) {
     }
 }
 
-function fltmng_getStorageData() {
+function fltmng_getStorageData(sameRows: () => boolean) {
     let keys: string[] = [];
     aircraftData.forEach(function(value) {
         if (!value.aircraftId) {
@@ -321,49 +328,25 @@ function fltmng_getStorageData() {
         let key = server + 'aircraftFlights' + value.aircraftId;
         keys.push(key);
     });
-    chrome.storage.local.get(keys, function(result) {
-        if (!fltmng_storageCallbackSucceeded()) return;
-        try {
-            for (let aircraftFlightData in result) {
-                const summary: unknown = result[aircraftFlightData];
-                if (!AES.isRecord(summary) || !AES.isAircraftProfit(summary)) {
-                    continue;
-                }
-                for (let i = 0; i < aircraftData.length; i++) {
-                    if (aircraftData[i].aircraftId == summary.aircraftId) {
-                        aircraftData[i].profit = {
-                            date: summary.date,
-                            finishedFlights: summary.finishedFlights,
-                            hubDetected: summary.hubDetected,
-                            hubEffective: summary.hubEffective,
-                            hubOverride: summary.hubOverride,
-                            profit: summary.profit,
-                            profitFlights: summary.profitFlights,
-                            time: summary.time,
-                            totalFlights: summary.totalFlights,
-                        };
-                        aircraftData[i].hubOverride = summary.hubOverride || aircraftData[i].hubOverride || '';
-                        aircraftData[i].hubEffective = summary.hubEffective || aircraftData[i].hubEffective || summary.hubDetected || '';
-                        aircraftData[i].hubDetected = summary.hubDetected || aircraftData[i].hubDetected || '';
-                    }
-                }
-            }
-            //Async
-            fltmng_getAircraftStorageFleetData();
-        } catch (error) { fltmng_extractionFailed(error); }
-    });
-}
-
-
-function fltmng_getAircraftStorageFleetData() {
     aircraftFleetKey = server + airline.id + 'aircraftFleet';
-    chrome.storage.local.get([aircraftFleetKey], function(result) {
-        if (!fltmng_storageCallbackSucceeded()) return;
-        try {
-            fltmng_updateAircraftFleetStorageData(AES.readFleetRecord(result[aircraftFleetKey]));
-
-            fltmng_saveData();
-        } catch (error) { fltmng_extractionFailed(error); }
+    void AES.readAircraftPageData([...keys, aircraftFleetKey]).then(result => {
+        if (!sameRows()) {
+            extracting = false;
+            initializeFleetManagement();
+            return;
+        }
+        for (const aircraft of aircraftData) {
+            const summary = result[server + 'aircraftFlights' + aircraft.aircraftId];
+            if (!AES.isRecord(summary) || !AES.isAircraftProfit(summary) || aircraft.aircraftId != summary.aircraftId) continue;
+            aircraft.profit = summary;
+            aircraft.hubOverride = summary.hubOverride || '';
+            aircraft.hubEffective = summary.hubEffective || summary.hubDetected || '';
+            aircraft.hubDetected = summary.hubDetected || '';
+        }
+        fltmng_updateAircraftFleetStorageData(AES.readFleetRecord(result[aircraftFleetKey]));
+        fltmng_saveData(sameRows);
+    }).catch(error => {
+        if (AES.isPageOwner()) fltmng_extractionFailed(error);
     });
 }
 
@@ -373,13 +356,14 @@ function fltmng_updateAircraftFleetStorageData(data: AESModel.FleetRecord | null
         ...data,
         server: server,
         type: 'aircraftFleet',
-        airline: airline,
+        airline: !airline.displayName && AES.isRecord(data?.airline) && String(data.airline.id) === airline.id ? data.airline : airline,
         fleet: []
     }
     let newfleet: AESModel.FleetAircraft[] = [];
     //Push all new aircrafts
     aircraftData.forEach(function(newvalue) {
         let storedAircraft = fltmng_getStoredAircraft(data, newvalue);
+        if (!newvalue.profit && AES.isAircraftProfit(storedAircraft?.profit)) newvalue.profit = storedAircraft.profit;
         newfleet.push(Object.assign({}, storedAircraft || {}, {
             age: newvalue.age,
             aircraftId: newvalue.aircraftId || (storedAircraft && storedAircraft.aircraftId ? storedAircraft.aircraftId : null),
@@ -469,13 +453,15 @@ function fltmng_isSameAircraft(storedAircraft: AESModel.AircraftIdentity | null,
     return false;
 }
 
-function fltmng_saveData() {
+function fltmng_saveData(sameRows: () => boolean) {
     //Remove profit
     void AES.patchRecord(aircraftFleetKey, fleetBaseline, aircraftFleetStorageData).then(value => {
         const updated = AES.readFleetRecord(value);
         if (updated) {aircraftFleetStorageData=updated;fleetBaseline=AES.cloneData(updated);}
         extracting = false;
-        if (AES.isPageOwner()) fltmng_display();
+        if (!AES.isPageOwner()) return;
+        if (sameRows()) fltmng_display();
+        else initializeFleetManagement();
     }).catch(error => {
         if (!AES.isPageOwner()) return;
         fltmng_displayAircraftProfit();
@@ -587,29 +573,28 @@ function fltmng_syncTableRows(table: JQuery) {
 
 function fltmng_watchFleetTable() {
     let panel = document.querySelector('.as-page-fleet-management');
-    if (!panel) {
-        return;
-    }
 
     if (fltmngTableObserver) {
         fltmngTableObserver.disconnect();
     }
 
     fltmngTableObserver = new MutationObserver(function(mutations) {
-        let shouldRefresh = mutations.some(function(mutation) {
+        const shouldRefresh = !panel?.isConnected || mutations.some(function(mutation) {
+            if (!panel) return false;
+            if (!panel.contains(mutation.target)) return;
             if ($(mutation.target).closest('#aes-fleet-management-root').length) return false;
             return Array.from(mutation.addedNodes).some(fltmng_isFleetTableNode) ||
                 Array.from(mutation.removedNodes).some(fltmng_isFleetTableNode);
         });
 
-        if (!shouldRefresh) {
+        if (!shouldRefresh || !document.querySelector('.as-page-fleet-management h1')) {
             return;
         }
 
         AES.tryRun('content_fleetManagement', initializeFleetManagement);
     });
 
-    fltmngTableObserver.observe(panel, {
+    fltmngTableObserver.observe(document.body, {
         childList: true,
         subtree: true
     });
@@ -896,13 +881,4 @@ function fltmng_getUniqueAircraftHubValues() {
     return values;
 }
 
-function fltmng_storageCallbackSucceeded() {
-    const error = chrome.runtime.lastError;
-    if (!AES.isPageOwner()) return false;
-    if (error) {
-        fltmng_extractionFailed(new Error(error.message));
-        return false;
-    }
-    return true;
-}
 })();

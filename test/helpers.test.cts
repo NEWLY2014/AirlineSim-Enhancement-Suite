@@ -408,3 +408,26 @@ test('reduced motion retains notification reading time and skips the dismissal a
         timers[0].fn();assert.equal(element!.isConnected,false);assert.equal(timers.length,1);
     }finally{p.close()}
 });
+
+test('airline identity from the live page remains usable when the site cache rejects writes', t => {
+    const p = page(settings + header + overview);
+    t.after(() => p.close());
+    p.w.Storage.prototype.setItem = () => { throw new p.w.DOMException('Quota exceeded', 'QuotaExceededError'); };
+    assert.equal(p.aes.getCurrentAirline().id, '13150');
+    assert.equal(p.aes.getAirline().id, '12685');
+});
+
+test('a slow native target can recover after its startup warning, exactly once', async t => {
+    const p = page(settings + header);
+    t.after(() => p.close());
+    let warnings = 0, starts = 0;
+    p.aes.waitForElement('#slow', () => starts++, {timeout:10, keepWaiting:true, onTimeout:() => warnings++});
+    await pause(25);
+    assert.equal(warnings, 1);
+    p.w.document.body.insertAdjacentHTML('beforeend','<main id="slow"></main>');
+    await pause(5);
+    p.w.document.getElementById('slow')!.remove();
+    p.w.document.body.insertAdjacentHTML('beforeend','<main id="slow"></main>');
+    await pause(5);
+    assert.equal(starts, 1);
+});

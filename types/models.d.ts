@@ -59,6 +59,7 @@ declare namespace AESModel {
         scriptName?: string;
         debounce?: number;
         timeout?: number;
+        keepWaiting?: boolean;
         root?: Node;
         onTimeout?: Initializer;
         errorMessage?: string;
