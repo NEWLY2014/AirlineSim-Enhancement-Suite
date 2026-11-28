@@ -2,12 +2,20 @@ const AES_RELEASE_NOTES_STORAGE_KEY = "aesReleaseNotesSeenVersion"
 const AES_RELEASE_NOTES: Record<string, AESModel.ReleaseNotes | undefined> = {
     "0.9.3": {
         "title": "Release Notes",
-        "releaseDate": "2026-11-25",
-        "summary": "Improved reliability on fleet and aircraft pages.",
+        "releaseDate": "2026-11-28",
+        "summary": "This update restores fleet and aircraft tools after a browser restart and supports the updated ASX salary page.",
         "sections": [
+            {
+                "title": "Changed",
+                "items": [
+                    "Leave AS Route Map links to ASX on the Dashboard and airline Overview pages."
+                ]
+            },
             {
                 "title": "Fixed",
                 "items": [
+                    "Restore saved profits, flight extraction buttons and Flight Planner Assist after a browser restart, including when airline details load late or the game’s local storage is full.",
+                    "Use the country average for salary adjustments when ASX also shows a proposed salary. Stop the batch if the country average is missing.",
                     "Keep cached fleet and flight profits and flight extraction controls visible when an automatic save fails. Flight Planner Assist can still open if saving the detected hub fails.",
                     "Space queued salary updates from the time each request is sent."
                 ]
