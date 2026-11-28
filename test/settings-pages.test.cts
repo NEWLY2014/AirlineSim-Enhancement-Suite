@@ -74,6 +74,49 @@ test('personnel applies percentage and absolute targets through salary forms onl
     }
 });
 
+for (const { title, cell, type, value, target } of [
+    { title: 'Average Salary / ASX Proposed Salary', cell: '1000 AS$ / 1050 AS$', type: 'perc', value: -10, target: '900' },
+    { title: 'Average Salary / ASX Proposed Salary', cell: '1.000 AS$ / 700 AS$', type: 'absolute', value: 25, target: '1025' },
+    { title: 'Country average (Proposed)', cell: '1,000 AS$ (1,050 AS$) Complete', type: 'perc', value: 10, target: '1100' },
+]) test(`personnel uses the country average in ${cell} for an AES ${type} adjustment`, async t => {
+    const html = staff.replace('<th>Country average</th>', `<th>Payroll</th><th>${title}</th>`)
+        .replace('<td>1,000 AS$</td>', `<td>5,000 AS$</td><td>${cell}</td>`);
+    const p = browser(t, { html, path: '/action/enterprise/staffOverview', data: {
+        settings: { personnelManagement: { type, value, auto: 0, alreadyUpdated: [] } }
+    } });
+    const amounts: string[] = [];
+    p.w.fetch = async (_url, options) => {
+        amounts.push(options.body.get('amount'));
+        return { ok: true, text: async () => html };
+    };
+    p.load('content_personnelManagement.js');
+    await until(() => p.w.document.querySelector('.aes-personnel-management-apply'));
+    const apply = p.w.document.querySelector<HTMLButtonElement>('.aes-personnel-management-apply')!;
+    apply.click();
+    await until(() => !apply.disabled);
+    assert.deepEqual(amounts, [target]);
+});
+
+test('a missing ASX average stops the batch even when a proposal is present', async t => {
+    const html = staffBatch.replace('Country average</th>', 'Average Salary / ASX Proposed Salary</th>')
+        .replace('900 AS$', 'NaN AS$ / 950 AS$');
+    const p = browser(t, { html, path: '/action/enterprise/staffOverview', data: { settings: {} } });
+    const amounts: string[] = [];
+    p.w.fetch = async (_url, options) => {
+        amounts.push(options.body.get('amount'));
+        return { ok: true, text: async () => html };
+    };
+    p.load('content_personnelManagement.js');
+    await until(() => p.w.document.querySelector('.aes-personnel-management-apply'));
+    const apply = p.w.document.querySelector<HTMLButtonElement>('.aes-personnel-management-apply')!;
+    apply.click();
+    await until(() => !apply.disabled);
+    assert.deepEqual(amounts, []);
+    assert.equal(p.w.document.querySelector<HTMLInputElement>('input[name="amount"]')!.value, '800');
+    assert.match(p.w.document.querySelector('#aes-salary-status')!.textContent, /could not be identified/);
+    assert.equal(p.saved.paine42personnelManagement, undefined);
+});
+
 test('personnel stops automation and restores the action button when no salary table exists', async t => {
     const p = browser(t, { html: header + '<div class="bootstrap container-fluid"><h1>Employee Overview</h1></div>', path: '/action/enterprise/staffOverview', data: { settings: {} } });
     p.load('modules/notification.js');

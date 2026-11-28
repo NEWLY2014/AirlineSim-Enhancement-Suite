@@ -137,8 +137,7 @@ function salaryUpdate(options: AESModel.SalaryUpdateOptions = {}) {
         settings = updatedSettings;
         let value = ensurePersonnelManagementSettings(settings).value;
         let type = ensurePersonnelManagementSettings(settings).type;
-        let updatedRows = 0;
-        let salaryButtons: JQuery[] = [];
+        const changes: { input: JQuery, button: JQuery, target: number }[] = [];
         const staffTableInfo = getStaffSalaryTableInfo();
 
         if (!staffTableInfo) {
@@ -157,11 +156,8 @@ function salaryUpdate(options: AESModel.SalaryUpdateOptions = {}) {
 
             const salary = AES.cleanInteger((salaryInput[0] as HTMLInputElement).defaultValue);
 
-            let averageCell = $row.children('td, th').eq(staffTableInfo.countryAverageIndex);
-            if (!averageCell.length || !averageCell.text().trim()) continue;
-
-            let averageText = averageCell.text().replace(/\(.*?\)/g, '').trim();
-            const average = AES.cleanInteger(averageText);
+            const averageCell = $row.children('td, th').eq(staffTableInfo.countryAverageIndex);
+            const average = parseCountryAverage(averageCell.text());
             const salaryBtn = salaryForm.find('.input-group-btn input[type="submit"], button[type="submit"]').first();
 
             let newSalary = salary;
@@ -171,27 +167,25 @@ function salaryUpdate(options: AESModel.SalaryUpdateOptions = {}) {
                 newSalary = Math.round(average * (1 + value * 0.01));
             }
 
-            if (!Number.isFinite(newSalary)) {
+            if (!Number.isSafeInteger(newSalary)) {
                 failSalaryUpdate(AESI18n.t('Salary rows could not be identified.'),options);
                 return;
             }
             if (newSalary !== salary || submittedSalaryForms.has(salaryForm[0] as HTMLFormElement)) {
-                salaryInput.val(newSalary).trigger('input').trigger('change');
-                if (salaryBtn.length) {
-                    salaryButtons.push(salaryBtn);
+                if (!salaryBtn.length) {
+                    failSalaryUpdate(AESI18n.t("Salary buttons not found. AES could not submit the calculated salary changes."), options);
+                    return;
                 }
-                updatedRows++;
+                changes.push({ input: salaryInput, button: salaryBtn, target: newSalary });
             }
         }
 
-        if (updatedRows > 0 && !salaryButtons.length) {
-            failSalaryUpdate(AESI18n.t("Salary buttons not found. AES could not submit the calculated salary changes."), options);
-            return;
+        for (const { input, target } of changes) {
+            input.val(target).trigger('input').trigger('change');
         }
-
-        finishSalaryUpdate(updatedRows
+        finishSalaryUpdate(changes.length
             ? null
-            : 'All salaries are already at the target level.', options, salaryButtons);
+            : 'All salaries are already at the target level.', options, changes.map(change => change.button));
     });
 }
 
@@ -387,7 +381,15 @@ function isSalaryInputHeader(text: unknown) {
 }
 
 function isCountryAverageHeader(text: unknown) {
-    return normalizePersonnelHeaderKey(text) === 'country average';
+    const key = normalizePersonnelHeaderKey(text);
+    return key === 'country average' || key === 'country average proposed' || key === 'average salary asx proposed salary';
+}
+
+function parseCountryAverage(text: string) {
+    // ASX displays its proposal after a slash (or in parentheses on older versions).
+    const [base] = text.split(/[/(]/, 1);
+    const amount = base.trim().match(/^(?:AS\$\s*)?(\d+|\d{1,3}(?:[.,\s]\d{3})+)(?:\s*AS\$)?$/i);
+    return amount ? Number(amount[1].replace(/[.,\s]/g, '')) : NaN;
 }
 
 function isLikelyCountryAverageCell(cell: JQuery) {

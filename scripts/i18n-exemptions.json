@@ -9,6 +9,8 @@
   "next week s salary": "Existing game text used to identify or parse native UI; never rendered by AES",
   "next weeks salary": "Existing game text used to identify or parse native UI; never rendered by AES",
   "country average": "Existing game text used to identify or parse native UI; never rendered by AES",
+  "country average proposed": "Normalized salary column heading supplied by older ASX versions",
+  "average salary asx proposed salary": "Normalized salary column heading supplied by ASX",
   "employee overview": "Existing game text used to identify or parse native UI; never rendered by AES",
   "airports served": "Existing game text used to identify or parse native UI; never rendered by AES",
   "operated flights": "Existing game text used to identify or parse native UI; never rendered by AES",
