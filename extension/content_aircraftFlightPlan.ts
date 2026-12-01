@@ -93,7 +93,7 @@ async function aircraftFlightPlanInit() {
         const storedTemplate = result[afp_getTemplateKey()];
         if (AES.isRecord(storedTemplate) && storedTemplate.schemaVersion !== AIRCRAFT_FLIGHT_PLAN_TEMPLATE_VERSION) {
             try {
-                await afp_storageRemove([afp_getTemplateKey()]);
+                await afp_storageRemove([afp_getTemplateKey()], {[afp_getTemplateKey()]:storedTemplate});
             } catch (error) {
                 afp_assertContextActive();
                 afp_setRuntimeMessage(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
@@ -286,9 +286,9 @@ async function afp_storageSet(values: Record<string, unknown>) {
     afp_assertContextActive();
 }
 
-async function afp_storageRemove(keys: string[]) {
+async function afp_storageRemove(keys: string[], expected?: Record<string,unknown>) {
     afp_assertContextActive();
-    await AESPersistence.remove(keys);
+    await AESPersistence.remove(keys, expected);
     afp_assertContextActive();
 }
 

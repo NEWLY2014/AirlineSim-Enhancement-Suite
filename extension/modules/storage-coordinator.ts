@@ -123,13 +123,39 @@ class AESStorage {
         return true;
     });
     chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
-        if (!record(message) || (message.type !== 'AES_SETTINGS_CAS' && message.type !== 'AES_FLIGHT_PLAN_JOB' && message.type !== 'AES_RECORD_PATCH')) return false;
+        if (!record(message) || (message.type !== 'AES_REMOVE_FLEET_AIRCRAFT' && message.type !== 'AES_SETTINGS_CAS' && message.type !== 'AES_FLIGHT_PLAN_JOB' && message.type !== 'AES_RECORD_PATCH')) return false;
         if (sender.id !== chrome.runtime.id || sender.frameId !== 0 || !sender.tab?.id || !sender.documentId ||
             !sender.url || !/^https:\/\/[^/]+\.airlinesim\.aero\//.test(sender.url)) {
             reply({ok:false, error:'A top-level AirlineSim page is required.'}); return false;
         }
         void AESStorage.run(() => new Promise<unknown>(resolve => {
             const respond = resolve;
+            if (message.type === 'AES_REMOVE_FLEET_AIRCRAFT') {
+                void (async () => {
+                    const url = new URL(sender.url!);
+                    if (url.pathname !== '/app/enterprise/dashboard' || !/^\d+$/.test(String(message.ownerId)) ||
+                        !Array.isArray(message.aircraftIds) || !message.aircraftIds.every(id => /^\d+$/.test(id)) ||
+                        !Array.isArray(message.registrations)) throw new Error('Invalid record scope.');
+                    const ids = new Set(message.aircraftIds);
+                    const registrations = new Set(message.registrations);
+                    const server = url.hostname.split('.')[0];
+                    const key = server + message.ownerId + 'aircraftFleet';
+                    const current = (await getLocal(key))[key];
+                    if (!record(current) || !Array.isArray(current.fleet)) throw new Error('Invalid record scope.');
+                    const removed: string[] = [];
+                    const fleet = current.fleet.filter(aircraft => {
+                        if (!record(aircraft)) return true;
+                        if (!aircraft.aircraftId) return !registrations.has(aircraft.registration);
+                        if (!ids.has(String(aircraft.aircraftId))) return true;
+                        removed.push(server + 'aircraftFlights' + aircraft.aircraftId);
+                        return false;
+                    });
+                    await setLocal({[key]:{...current, fleet}});
+                    if (removed.length) await removeLocal(removed);
+                    return {ok:true};
+                })().then(respond, error => respond({ok:false,error:String(error)}));
+                return;
+            }
             if (message.type === 'AES_RECORD_PATCH') {
                 void (async () => {
                     const prefix = new URL(sender.url!).hostname.split('.')[0];
@@ -269,7 +295,15 @@ class AESStorage {
                      (game && /^\/app\/fleets\/aircraft\/\d+\/0(?:[;/]|$)/.test(new URL(sender.url!).pathname) && key.startsWith(prefix) &&
                      /^\d+(?:flightPlanTemplate|flightPlanAssistantOffsetDays|aircraftFlightPlanHub\d+)$/.test(key.slice(prefix.length)))))) throw new Error('Invalid record scope.');
                 if (message.op === 'set' && record(values)) await AESStorage.set(values);
-                else if (message.op === 'remove') await AESStorage.remove(keys as string[]);
+                else if (message.op === 'remove') {
+                    if (record(message.expected)) {
+                        const current = await AESStorage.get(keys as string[]);
+                        if (keys.some(key => JSON.stringify(current[key]) !== JSON.stringify((message.expected as Record<string,unknown>)[key]))) {
+                            throw new Error('This record changed in another page. Refresh before retrying.');
+                        }
+                    }
+                    await AESStorage.remove(keys as string[]);
+                }
                 else throw new Error('Invalid storage operation.');
             }
             return {ok:true};

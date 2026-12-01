@@ -127,7 +127,7 @@ test('failed legacy competitor migration never deletes the original record',asyn
 test('legacy competitor migration retains unknown history and owner-scoped metadata',async t=>{
     const legacy={key:'paine99competitorMonitoring',type:'competitorMonitoring',server:'paine',id:'99',tracking:1,tab0:{broken:null},tab2:{},extra:'keep'};
     const p=dashboard(t,'competitorMonitoring',{paine99competitorMonitoring:legacy});await load(p,'#aes-compMon-row-99');
-    assert.deepEqual(p.saved.paine42_99competitorMonitoring.tab0,{broken:null});assert.equal(p.saved.paine42_99competitorMonitoring.extra,'keep');assert.equal(p.saved.paine42_99competitorMonitoring.ownerId,'42');assert.equal(p.saved.paine99competitorMonitoring,undefined);
+    assert.deepEqual(p.saved.paine42_99competitorMonitoring.tab0,{broken:null});assert.equal(p.saved.paine42_99competitorMonitoring.extra,'keep');assert.equal(p.saved.paine42_99competitorMonitoring.ownerId,'42');assert.deepEqual(p.saved.paine99competitorMonitoring,legacy);
 });
 
 test('late aircraft reads cannot replace another dashboard tab',async t=>{

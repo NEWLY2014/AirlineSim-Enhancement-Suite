@@ -80,3 +80,24 @@ test('clear logs uses current background state and retains unrelated records',as
     assert.equal((await call(p.dispatch,options,request('clearLogs'))).ok,true);
     assert.deepEqual(p.saved,{keep:1});
 });
+
+test('stale template cleanup keeps the newer template from another aircraft tab',async t=>{
+    const key='paine42flightPlanTemplate';
+    const p=browser(t,{data:{[key]:{schemaVersion:5}}});
+    const planner=sender('https://paine.airlinesim.aero/app/fleets/aircraft/123/0');
+    await call(p.dispatch,planner,{type:'AES_STORAGE_MUTATE',op:'set',values:{[key]:{schemaVersion:6}}});
+    const result=await call(p.dispatch,planner,{type:'AES_STORAGE_MUTATE',op:'remove',keys:[key],expected:{[key]:{schemaVersion:5}}});
+    assert.equal(result.ok,false);
+    assert.deepEqual(p.saved[key],{schemaVersion:6});
+});
+
+test('a restore queued during aircraft removal restores both fleet membership and flight details',async t=>{
+    const fleet='paine42aircraftFleet', detail='paineaircraftFlights1';
+    const original={[fleet]:{fleet:[{aircraftId:'1',registration:'AA-1'}]},[detail]:{profit:999}};
+    const p=browser(t,{data:original});
+    const drop=call(p.dispatch,sender('https://paine.airlinesim.aero/app/enterprise/dashboard'),
+        {type:'AES_REMOVE_FLEET_AIRCRAFT',ownerId:'42',aircraftIds:['1'],registrations:['AA-1']});
+    const restore=call(p.dispatch,options,request('replace',original));
+    assert.ok((await drop).ok && (await restore).ok);
+    assert.deepEqual(p.saved,original);
+});

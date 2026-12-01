@@ -22,20 +22,11 @@ const dashboardStorage = {
         const revision = dashboardRevision;
         if (!AES.isContextActive()) return;
         void Promise.all(Object.entries(values).map(async ([key,value]) => {
-            if (/(competitorMonitoring(?:Index)?|aircraftFleet)$/.test(key)) {
-                const saved=await AES.patchRecord(key,dashboardRecordBaselines.get(key),value);
-                dashboardRecordBaselines.set(key,AES.cloneData(saved));
-            } else await nativeDashboardStorage.set({[key]:value});
+            const saved = await AES.patchRecord(key, dashboardRecordBaselines.get(key), value);
+            dashboardRecordBaselines.set(key, AES.cloneData(saved));
         })).then(() => {
             if (dashboardCallbackSucceeded(revision)) AES.tryRun('content_dashboard',callback);
         }, error => AES.reportContentScriptError('content_dashboard',error));
-    },
-    remove(keys: string[], callback: () => void) {
-        const revision = dashboardRevision;
-        if (!AES.isContextActive()) return;
-        nativeDashboardStorage.remove(keys, () => {
-            if (dashboardCallbackSucceeded(revision)) AES.tryRun('content_dashboard', callback);
-        });
     }
 };
 function dashboardCallbackSucceeded(revision?: number) {
@@ -822,9 +813,6 @@ function buildGeneratedDashboardAction(value: string, tableOptionsRule: AESModel
                 }).filter(function(registration) {
                     return !!registration;
                 });
-                let aircraftKeys = aircraftIds.map(function(id) {
-                    return server + 'aircraftFlights' + id;
-                });
                 if (!selectedRows.length) {
                     btn.removeClass('btn-warning').addClass('btn-default').text(AESI18n.t('Select aircraft first')).delay(900).queue(function(next) {
                         $(this).text(AESI18n.t('Remove aircraft'));
@@ -837,24 +825,16 @@ function buildGeneratedDashboardAction(value: string, tableOptionsRule: AESModel
                     return;
                 }
 
-                let fleetKey = server + airline.id + 'aircraftFleet';
-                dashboardStorage.get(fleetKey, function(result) {
-                    const rawFleetData = result[fleetKey];
-                    if (!AES.isRecord(rawFleetData) || !Array.isArray(rawFleetData.fleet)) return;
-                    const storedFleetData = { ...rawFleetData, fleet: rawFleetData.fleet.filter(function(value: unknown) {
-                        if (!AES.isFleetAircraft(value)) return true;
-                        if (value.aircraftId) {
-                            return aircraftIds.map(String).indexOf(String(value.aircraftId)) == -1;
-                        }
-                        return registrations.indexOf(value.registration) == -1;
-                    }) };
-                    dashboardStorage.set({ [fleetKey]: storedFleetData }, function() {
-                        removeCheckedDashboardRows(table);
-                        updateDashboardTableFooter(table);
-                        btn.data('confirm', false).removeClass('btn-warning').addClass('btn-default').text(AESI18n.t('Remove aircraft'));
-                        dashboardStorage.remove(aircraftKeys, function() {});
-                    });
-                });
+                const revision = dashboardRevision;
+                btn.prop('disabled', true);
+                void AESPersistence.request({type:'AES_REMOVE_FLEET_AIRCRAFT', ownerId:String(airline.id),
+                    aircraftIds:aircraftIds.map(String), registrations}).then(() => {
+                    if (!dashboardCallbackSucceeded(revision)) return;
+                    removeCheckedDashboardRows(table);
+                    updateDashboardTableFooter(table);
+                    btn.data('confirm', false).removeClass('btn-warning').text(AESI18n.t('Remove aircraft'));
+                }).catch(error => AES.reportContentScriptError('content_dashboard',error))
+                  .finally(() => btn.prop('disabled',false));
             });
         case 'hideSelected':
             return $(AESI18n.html('<button type="button" class="btn btn-default">Hide checked</button>')).click(function() {
@@ -2017,7 +1997,7 @@ function displayCompetitorMonitoringAirlinesTable(div: JQuery) {
 
     let migrateLegacyCompetitorMonitoringData = function() {
         dashboardStorage.get(null, function(items) {
-            let legacyKeysToRemove: string[] = [];
+            const seen = new Set<string>();
             let migratedCompetitorData: Record<string, unknown> = {};
 
             //Get data
@@ -2034,9 +2014,6 @@ function displayCompetitorMonitoringAirlinesTable(div: JQuery) {
                         };
                         migratedCompetitorData[newKey] = mergeMigratedCompetitor(items[key], items[newKey], newKey);
                         compData = readDashboardCompetitor(migratedCompetitorData[newKey])!;
-                        if (key != newKey) {
-                            legacyKeysToRemove.push(key);
-                        }
                     }
 
                     if (compData.ownerId == airline.id && compData.id && compData.tracking) {
@@ -2047,11 +2024,9 @@ function displayCompetitorMonitoringAirlinesTable(div: JQuery) {
                                 key: expectedKey
                             };
                             migratedCompetitorData[expectedKey] = mergeMigratedCompetitor(items[key], items[expectedKey], expectedKey);
-                            if (key != expectedKey) {
-                                legacyKeysToRemove.push(key);
-                            }
                         }
-                        compAirlines.push(compData);
+                        if (!seen.has(expectedKey)) compAirlines.push(compData);
+                        seen.add(expectedKey);
                     }
                 }
             }
@@ -2074,10 +2049,7 @@ function displayCompetitorMonitoringAirlinesTable(div: JQuery) {
             });
             };
             if (Object.keys(migratedCompetitorData).length) {
-                dashboardStorage.set(migratedCompetitorData, () => {
-                    if (legacyKeysToRemove.length) dashboardStorage.remove(legacyKeysToRemove, finishMigration);
-                    else finishMigration();
-                });
+                dashboardStorage.set(migratedCompetitorData, finishMigration);
             } else finishMigration();
 
         });

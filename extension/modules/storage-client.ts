@@ -1,4 +1,4 @@
-/** Pages request mutations; only the background coordinator writes local storage. */
+/** Game pages request scoped mutations from the background worker. */
 namespace AESPersistence {
     export function request(message: Record<string, unknown>): Promise<Record<string, unknown>> {
         return new Promise((resolve, reject) => {
@@ -15,8 +15,8 @@ namespace AESPersistence {
     export async function set(values: Record<string, unknown>): Promise<void> {
         await request({type:'AES_STORAGE_MUTATE',op:'set',values});
     }
-    export async function remove(keys: string[]): Promise<void> {
-        await request({type:'AES_STORAGE_MUTATE',op:'remove',keys});
+    export async function remove(keys: string[], expected?: Record<string,unknown>): Promise<void> {
+        await request({type:'AES_STORAGE_MUTATE',op:'remove',keys,expected});
     }
     export async function options(op: 'merge' | 'replace' | 'recover' | 'clear' | 'clearLogs', data?: Record<string, unknown>): Promise<void> {
         await request({type:'AES_OPTIONS_STORAGE',op,data});
