@@ -1,5 +1,20 @@
 const AES_RELEASE_NOTES_STORAGE_KEY = "aesReleaseNotesSeenVersion"
 const AES_RELEASE_NOTES: Record<string, AESModel.ReleaseNotes | undefined> = {
+    "0.9.4-beta.2": {
+        "title": "Release Notes",
+        "releaseDate": "2026-12-01",
+        "summary": "AES follows the AirlineSim Gen-3 navigation and dialog styles.",
+        "sections": [
+            {
+                "title": "Changed",
+                "items": [
+                    "Open AES release notes from the AES version directly below AirlineSim’s version in the Gen-3 main menu drawer. Both version buttons use the game’s badge and row styling.",
+                    "The AES navigation item now shares the game menubar’s spacing and responsive layout, including its icon-only desktop layout and mobile bottom bar.",
+                    "About AES, release notes, schedule comparisons and collection details use the game’s dialog colors. Schedule comparisons fit narrow screens, and release-note pagination wraps when space is limited."
+                ]
+            }
+        ]
+    },
     "0.9.4-beta": {
         "title": "Release Notes",
         "releaseDate": "2026-12-01",
@@ -1281,7 +1296,8 @@ function addReleaseNotesFooterLink() {
 
     let wrapper = document.getElementById("aes-footer-version")
     if (!wrapper) {
-        wrapper = createFooterVersionLink(version, notes, gameVersionAnchor.wrapperTag)
+        wrapper = createVersionLink(version, gameVersionAnchor.wrapperTag)
+        wrapper.id = "aes-footer-version"
     }
 
     AES.setElementLanguage(wrapper)
@@ -1289,10 +1305,8 @@ function addReleaseNotesFooterLink() {
     return placeFooterVersionLink(wrapper, gameVersionAnchor)
 }
 
-function createFooterVersionLink(version: string, notes: AESModel.ReleaseNotes, wrapperTag: "div" | "span" = "span") {
-    wrapperTag = wrapperTag || "span"
+function createVersionLink(version: string, wrapperTag: "div" | "span" = "span") {
     const wrapper = document.createElement(wrapperTag)
-    wrapper.id = "aes-footer-version"
     wrapper.className = "as-footer-line-element aes-footer-version-element"
 
     const link = document.createElement("a")
@@ -1458,6 +1472,70 @@ function placeFooterVersionLink(wrapper: HTMLElement, gameVersionAnchor: AESMode
     return true
 }
 
+// Gen-3 mounts the main menu in a portal each time the drawer opens.
+const gameDrawerSelector = '[role="dialog"][data-swipe-direction]'
+
+function addDrawerVersionLink(drawer: Element) {
+    const badge = Array.from(drawer.querySelectorAll('button:not(.aes-drawer-version) > [aria-hidden="true"][data-variant]'))
+        .find(element => /^v\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(element.textContent.trim()))
+    const nativeButton = badge?.parentElement
+    if (!badge || !nativeButton) return
+    const version = AES.getVersion()
+    if (!AES_RELEASE_NOTES[version]) return
+
+    // React can replace just the AS button while retaining its parent.
+    const existing = nativeButton.parentElement?.querySelector(':scope > .aes-drawer-version')
+    if (existing && nativeButton.nextElementSibling === existing) return
+    existing?.remove()
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = nativeButton.className
+    button.classList.add('aes-drawer-version')
+    const label = 'AES: v' + version
+    button.setAttribute('aria-label', label)
+    const chip = badge.cloneNode(false) as HTMLElement
+    chip.removeAttribute('id')
+    const indicator = badge.querySelector('[data-active]')?.cloneNode(false) as HTMLElement | undefined
+    if (indicator) {
+        indicator.removeAttribute('id')
+        chip.append(indicator)
+    }
+    chip.append(label)
+    button.append(chip)
+    button.addEventListener('click', event => {
+        event.stopPropagation()
+        showReleaseNotesDialog(version)
+    })
+    AES.setElementLanguage(button)
+    nativeButton.after(button)
+}
+
+function watchGameDrawerVersion() {
+    document.querySelectorAll(gameDrawerSelector).forEach(addDrawerVersionLink)
+    const observer = new MutationObserver(records => {
+        if (!AES.isContextActive()) {
+            observer.disconnect()
+            return
+        }
+        const drawers = new Set<Element>()
+        for (const record of records) {
+            const parent = record.target instanceof Element ? record.target : record.target.parentElement
+            const drawer = parent?.closest(gameDrawerSelector)
+            if (drawer) {
+                drawers.add(drawer)
+                continue
+            }
+            for (const node of record.addedNodes) {
+                if (!(node instanceof Element)) continue
+                if (node.matches(gameDrawerSelector)) drawers.add(node)
+                else node.querySelectorAll(gameDrawerSelector).forEach(item => drawers.add(item))
+            }
+        }
+        drawers.forEach(addDrawerVersionLink)
+    })
+    observer.observe(document.body, {childList: true, subtree: true, characterData: true})
+}
+
 function watchReleaseNotesFooterLink() {
     if (addReleaseNotesFooterLink() || document.querySelector('#header, html[data-generation="gen3"]') || AES.getGameMenubar()) {
         return
@@ -1472,10 +1550,7 @@ function watchReleaseNotesFooterLink() {
 }
 
 AES.runContentScript("module:release-notes", function() {
-    document.addEventListener('aes:show-release-notes', () => {
-        const manifest = chrome.runtime.getManifest()
-        showReleaseNotesDialog(manifest.version_name || manifest.version)
-    })
     watchReleaseNotesFooterLink()
+    watchGameDrawerVersion()
     maybeShowReleaseNotes()
 }, { ready: false });

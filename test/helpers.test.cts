@@ -193,7 +193,13 @@ test('menu works without Bootstrap JS, remounts after React replacement', async 
     p.load('modules/about-dialog.js');
     const d = p.w.document;
     const button = d.querySelector<HTMLButtonElement>('#aes-menu > button');
-    assert.equal(d.querySelector<HTMLElement>('#aes-menu')!.previousElementSibling!.getAttribute('role'), 'menubar');
+    assert.equal(d.querySelector<HTMLElement>('#aes-menu')!.parentElement!.getAttribute('role'), 'menubar');
+    const native = d.querySelector<HTMLElement>('[role="menubar"] > [role="menuitem"]')!;
+    native.dispatchEvent(new p.w.KeyboardEvent('keydown', {key:'ArrowRight', bubbles:true}));
+    assert.equal(d.activeElement, button);
+    button!.dispatchEvent(new p.w.KeyboardEvent('keydown', {key:'ArrowDown', bubbles:true}));
+    assert.equal(d.activeElement, d.querySelector('#aes-menu-items [role="menuitem"]'));
+    d.dispatchEvent(new p.w.KeyboardEvent('keydown', {key:'Escape'}));
     button!.click();
     assert.equal(button!.getAttribute('aria-expanded'), 'true');
     assert.equal(d.querySelector<HTMLElement>('#aes-menu-items')!.hidden, false);
@@ -496,9 +502,10 @@ test('DS search mounts shared tools after hydration and header replacement', asy
         assert.equal(toggle().getAttribute('aria-expanded'), 'false');
     }
     toggle().click();
-    Array.from(d.querySelectorAll<HTMLButtonElement>('#aes-menu-items button'))
-        .find(button => button.textContent.includes('Release notes'))!.click();
-    await until(() => d.querySelector('#aes-release-notes-dialog[open]'));
+    assert.doesNotMatch(d.querySelector('#aes-menu-items')!.textContent, /Release notes/i);
+    root.insertAdjacentHTML('afterend', '<div role="dialog" data-swipe-direction="right"><button><div aria-hidden="true" data-variant="warning">v6.14.1</div></button></div>');
+    await until(() => d.querySelector('.aes-drawer-version'));
+    d.querySelector<HTMLButtonElement>('.aes-drawer-version')!.click();
     assert.ok(d.querySelector('#aes-release-notes-dialog.aes-release-notes-theme-light'));
     assert.equal(p.saved.aesGameLanguage, 'de');
 });

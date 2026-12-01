@@ -110,7 +110,7 @@ namespace AESScheduleDiff {
         const dialog=$(AESI18n.html('<dialog class="aes-schedule-diff" aria-label="Schedule changes"></dialog>'));
         const theme=AES.getGameTheme();
         dialog.attr('lang',AESI18n.locale());
-        dialog.attr('data-theme',theme==='light' || theme==='classic' ? 'light' : 'dark');
+        dialog.attr('data-aes-theme',theme);
         const close=$(AESI18n.html('<button type="button" class="btn btn-default">Close</button>'));
         dialog.append($('<div class="aes-diff-heading"></div>').append($('<h3></h3>').text(AESI18n.t("Schedule changes · {0}", {"0": name})),close));
         activeDialog=dialog;

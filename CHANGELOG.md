@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.4-beta.2] - 2026-12-01
+
+### Changed
+
+- Open AES release notes from the AES version directly below AirlineSim’s version in the Gen-3 main menu drawer. Both version buttons use the game’s badge and row styling.
+- The AES navigation item now shares the game menubar’s spacing and responsive layout, including its icon-only desktop layout and mobile bottom bar.
+- About AES, release notes, schedule comparisons and collection details use the game’s dialog colors. Schedule comparisons fit narrow screens, and release-note pagination wraps when space is limited.
+
 ## [0.9.4-beta] - 2026-12-01
 
 AES supports the AirlineSim 6.14 header and Distribution System search.
@@ -604,6 +612,7 @@ for pointing it out).
 _First release._
 
 [Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/7587a2651f4cd9d276c565f2a7ef853214aecf71...HEAD
+[0.9.4-beta.2]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/7587a2651f4cd9d276c565f2a7ef853214aecf71...v0.9.4-beta.2
 [0.9.4-beta]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...7587a2651f4cd9d276c565f2a7ef853214aecf71
 [0.9.3]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.1...v0.9.2

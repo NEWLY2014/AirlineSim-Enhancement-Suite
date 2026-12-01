@@ -40,6 +40,28 @@ test('release footer finds explicit elements and plain version text without dupl
     }
 });
 
+test('Gen-3 inserts the AES version next to the native drawer button after a delayed render', async t => {
+    const p = browser(t, {html: '<div id="header"></div>', data: {aesReleaseNotesSeenVersion: '0.8.13'}});
+    p.load('modules/release-notes.js');
+    const doc = p.w.document;
+    const portal = doc.createElement('div');
+    portal.innerHTML = '<div role="dialog" data-swipe-direction="right"><button>v1.2.3</button><div><button><div data-variant="warning" aria-hidden="true"></div></button></div></div>';
+    doc.body.append(portal);
+    const badge = portal.querySelector('[data-variant]')!;
+    badge.append('v6.14.1-snapshot.9604');
+    const button = badge.parentElement!;
+    await until(() => !!button.nextElementSibling);
+    assert.equal(button.nextElementSibling!.textContent, 'AES: v0.8.13');
+    assert.equal(portal.querySelectorAll('.aes-drawer-version').length, 1);
+    portal.remove();
+    const replacement = portal.cloneNode(true) as HTMLElement;
+    replacement.querySelector('.aes-drawer-version')!.remove();
+    doc.body.append(replacement);
+    await until(() => !!replacement.querySelector('button + .aes-drawer-version'));
+    replacement.querySelector<HTMLElement>('.aes-drawer-version')!.click();
+    assert.ok(doc.querySelector<HTMLDialogElement>('#aes-release-notes-dialog')?.open);
+});
+
 const orsHtml = `<div class="ors-result"><div class="as-panel"><div class="as-table-well"><table class="table"><tbody>
 <tr><th>Route</th><th class="rating">Rating</th></tr>
 <tr class="totals"><td>A-B</td><td class="rating"><img title="Rating: 80"></td></tr>

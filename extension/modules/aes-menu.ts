@@ -10,11 +10,12 @@ class AESMenu {
 
         this.#legacy = target.tagName === "LI"
         this.#container = this.#createContainer(this.#legacy)
-        this.#button = this.#createButton()
+        this.#button = this.#createButton(target)
         this.#menu = this.#createMenu()
         this.#container.append(this.#button, this.#menu)
 
-        target.after(this.#container);
+        if (this.#legacy) target.after(this.#container);
+        else target.append(this.#container);
         if (this.#legacy) {
             this.#container.addEventListener('mouseenter', () => {
                 if (this.#supportsHover()) this.#setOpen(true);
@@ -25,13 +26,45 @@ class AESMenu {
         }
         this.#button.addEventListener('click', event => {
             event.preventDefault();
-            event.stopPropagation();
+            if (this.#legacy) event.stopPropagation();
             this.#setOpen(Boolean(this.#menu.hidden));
         });
         this.#onOutsideClick = (event: MouseEvent) => {
             if (event.target instanceof Node && !this.#container.contains(event.target)) this.#setOpen(false);
         };
         this.#onKeydown = (event: KeyboardEvent) => {
+            if (!this.#legacy && target.contains(event.target as Node) && !event.altKey && !event.ctrlKey && !event.metaKey) {
+                const peers = Array.from(target.querySelectorAll<HTMLElement>(':scope > [role="menuitem"]:not([aria-disabled="true"]):not(:disabled)'));
+                const onToggle = event.target === this.#button;
+                const nativeNeighbor = event.key === 'ArrowLeft' ? peers.at(-1) : peers[0];
+                if (onToggle && nativeNeighbor && ['ArrowRight', 'ArrowLeft'].includes(event.key)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    this.#setOpen(false);
+                    nativeNeighbor.focus();
+                    return;
+                }
+                const entersAES = (event.key === 'ArrowRight' && event.target === peers.at(-1)) ||
+                    (event.key === 'ArrowLeft' && event.target === peers[0]);
+                if (entersAES && !target.querySelector(':scope > [aria-expanded="true"]')) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    this.#button.focus();
+                    return;
+                }
+                if ((onToggle || this.#menu.contains(event.target as Node)) && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const items = Array.from(this.#menu.querySelectorAll<HTMLElement>('[role="menuitem"]'));
+                    const index = items.indexOf(document.activeElement as HTMLElement);
+                    const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1 :
+                        event.key === 'ArrowDown' ? (index + 1) % items.length :
+                        (index < 0 ? items.length - 1 : (index + items.length - 1) % items.length);
+                    this.#setOpen(true);
+                    items[next]?.focus();
+                    return;
+                }
+            }
             if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !this.#menu.hidden) {
                 this.#setOpen(false);
             }
@@ -41,8 +74,9 @@ class AESMenu {
             }
         };
         this.#menu.addEventListener('click', () => this.#setOpen(false));
+        document.addEventListener('pointerdown', this.#onOutsideClick);
         document.addEventListener('click', this.#onOutsideClick);
-        document.addEventListener('keydown', this.#onKeydown);
+        document.addEventListener('keydown', this.#onKeydown, true);
         AES.setElementLanguage(this.#container)
     }
 
@@ -61,7 +95,7 @@ class AESMenu {
      * Creates the menu toggle button
      * @returns {HTMLElement} button
      */
-    #createButton() {
+    #createButton(target: Element) {
         const button: HTMLElement = document.createElement(this.#legacy ? "a" : "button")
         if (this.#legacy) {
             button.setAttribute("href", "#")
@@ -90,7 +124,30 @@ class AESMenu {
             <svg class="aes-menu-chevron" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6l6 -6"/></svg>
         `
 
+        if (!this.#legacy) {
+            this.applyNativeTrigger(target, button)
+            button.setAttribute('aria-label', 'AES')
+            button.setAttribute('role', 'menuitem')
+            button.setAttribute('aria-haspopup', 'menu')
+        }
+
         return button
+    }
+
+    // A React shell can mount the menubar before its buttons.
+    applyNativeTrigger(target: Element, button: HTMLElement = this.#button) {
+        if (this.#legacy || button.classList.contains('aes-native-trigger')) return
+        const peer = target.querySelector(':scope > button[role="menuitem"]')
+        const icon = peer?.querySelector(':scope > svg')
+        const label = peer?.querySelector(':scope > span')
+        const chevron = label?.nextElementSibling
+        if (peer?.className && icon && label && chevron) {
+            button.classList.add('aes-native-trigger', ...peer.classList)
+            const aesIcon = button.querySelector('svg')!
+            aesIcon.setAttribute('class', icon.getAttribute('class') || '')
+            button.querySelector('span')!.className = label.className
+            button.lastElementChild!.replaceWith(chevron.cloneNode(true))
+        }
     }
 
     /**
@@ -100,6 +157,10 @@ class AESMenu {
     #createMenu() {
         const menu = document.createElement("ul")
         menu.className = this.#legacy ? "aes-menu-items dropdown-menu" : "aes-menu-items"
+        if (!this.#legacy) {
+            menu.setAttribute("role", "menu")
+            menu.setAttribute("aria-label", "AES")
+        }
         menu.id = "aes-menu-items"
         menu.hidden = true
         const menuItems = []
@@ -140,9 +201,6 @@ class AESMenu {
             label: AESI18n.t("About AES"),
             icon: { className: "fa-info" },
             action: () => document.dispatchEvent(new CustomEvent('aes:show-about'))
-        },{
-            label: AESI18n.t("Release notes for v{0}", {0: chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version}),
-            action: () => document.dispatchEvent(new CustomEvent('aes:show-release-notes'))
         }]
         for (const item of content) {
             let menuItem = this.#createMenuItem(item)
@@ -174,7 +232,7 @@ class AESMenu {
         if (content.isHeader) {
             menuItem.className = "dropdown-header"
         }
-        if (content.icon || content.newWindow) {
+        if (this.#legacy && (content.icon || content.newWindow)) {
             icon = document.createElement("span")
             icon.setAttribute("aria-hidden", "true")
         }
@@ -218,6 +276,10 @@ class AESMenu {
             link.append(content.label || "")
             menuItemContent = link
         }
+        if (!this.#legacy) {
+            menuItem.setAttribute("role", "none")
+            if (menuItemContent instanceof HTMLElement) menuItemContent.setAttribute("role", "menuitem")
+        }
         menuItem.append(menuItemContent)
         return menuItem
     }
@@ -234,11 +296,18 @@ class AESMenu {
         this.#menu.hidden = !open;
         this.#container.classList.toggle("open", open);
         this.#button.setAttribute('aria-expanded', String(open));
+        this.#button.toggleAttribute('data-popup-open', open);
+        this.#menu.style.removeProperty('--aes-menu-shift');
+        if (open && !this.#legacy && getComputedStyle(this.#menu).position === 'absolute') {
+            const bounds = this.#menu.getBoundingClientRect();
+            this.#menu.style.setProperty('--aes-menu-shift', Math.min(0, window.innerWidth - bounds.right) + 'px');
+        }
     }
 
     destroy() {
+        document.removeEventListener('pointerdown', this.#onOutsideClick);
         document.removeEventListener('click', this.#onOutsideClick);
-        document.removeEventListener('keydown', this.#onKeydown);
+        document.removeEventListener('keydown', this.#onKeydown, true);
         if (this.#container) {
             this.#container.remove()
         }
@@ -262,6 +331,7 @@ AES.runContentScript("module:aes-menu", function() {
     function ensureAESMenu() {
         const existing = document.getElementById("aes-menu")
         if (existing && !existing.closest("#as-navbar-meta-collapse")) {
+            if (existing.parentElement) aesMenu?.applyNativeTrigger(existing.parentElement)
             return true
         }
 

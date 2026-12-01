@@ -639,87 +639,47 @@
     .aes-release-notes-pagination {
         order: -1;
         width: 100%;
+        flex-wrap: wrap;
     }
+    .aes-release-notes-page-button { min-width: 0; }
 }
 
-#aes-release-notes-dialog.aes-release-notes-theme-dark .modal-content {
-    background: #4f5256;
-    border: 1px solid rgba(127, 127, 127, 0.4);
+/* Gen-3 publishes modal colors on the game root. Legacy pages use these defaults. */
+#aes-release-notes-dialog {
+    --aes-notes-bg: #f7f5ef;
+    --aes-notes-ink: #3e3a33;
+    --aes-notes-header: linear-gradient(180deg, #fdfcf8, #ece5d5);
+    --aes-notes-card: #fffdf8;
+    --aes-notes-border: rgba(166, 153, 130, 0.45);
 }
-
-#aes-release-notes-dialog.aes-release-notes-theme-dark .aes-release-notes-header {
-    background: linear-gradient(135deg, rgba(78, 115, 160, 0.95), rgba(63, 74, 92, 0.98));
-    border-bottom: 1px solid rgba(127, 127, 127, 0.25);
+#aes-release-notes-dialog.aes-release-notes-theme-dark {
+    --aes-notes-bg: #4f5256;
+    --aes-notes-ink: #f1f3f5;
+    --aes-notes-header: linear-gradient(135deg, #4e73a0, #3f4a5c);
+    --aes-notes-card: #5a5d61;
+    --aes-notes-border: rgba(127, 127, 127, 0.4);
 }
-
-#aes-release-notes-dialog.aes-release-notes-theme-dark .aes-release-notes-badge {
-    background: rgba(255, 255, 255, 0.14);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    color: inherit;
+#aes-release-notes-dialog .modal-content {
+    background: var(--modal-color-background, var(--aes-notes-bg));
+    color: var(--modal-color-text, var(--aes-notes-ink));
+    border: 1px solid var(--modal-color-border, var(--aes-notes-border));
+    border-radius: var(--modal-border-radius, 6px);
+    box-shadow: var(--modal-shadow, 0 20px 48px rgba(0, 0, 0, 0.25));
 }
-
-#aes-release-notes-dialog.aes-release-notes-theme-dark .aes-release-notes-close {
-    color: inherit;
+#aes-release-notes-dialog .aes-release-notes-header {
+    background: var(--modal-title-color-background, var(--aes-notes-header));
+    color: var(--modal-title-color-text, var(--aes-notes-ink));
+    border-bottom: 1px solid var(--modal-color-border, var(--aes-notes-border));
 }
-
-#aes-release-notes-dialog.aes-release-notes-theme-dark .aes-release-notes-body,
-#aes-release-notes-dialog.aes-release-notes-theme-dark .aes-release-notes-footer {
-    background: #4f5256;
+#aes-release-notes-dialog .aes-release-notes-close { color: inherit; }
+#aes-release-notes-dialog .aes-release-notes-footer {
+    border-top: 1px solid var(--modal-color-border, var(--aes-notes-border));
 }
-
-#aes-release-notes-dialog.aes-release-notes-theme-dark .aes-release-notes-footer {
-    border-top: 1px solid rgba(127, 127, 127, 0.22);
-}
-
-#aes-release-notes-dialog.aes-release-notes-theme-dark .aes-release-notes-card {
-    background: #5a5d61;
-    border: 1px solid rgba(127, 127, 127, 0.24);
-}
-
-#aes-release-notes-dialog.aes-release-notes-theme-classic .modal-content,
-#aes-release-notes-dialog.aes-release-notes-theme-light .modal-content {
-    background: #f7f5ef;
-    border: 1px solid rgba(166, 153, 130, 0.55);
-    color: #3e3a33;
-}
-
-#aes-release-notes-dialog.aes-release-notes-theme-classic .aes-release-notes-header,
-#aes-release-notes-dialog.aes-release-notes-theme-light .aes-release-notes-header {
-    background: linear-gradient(180deg, #fdfcf8, #ece5d5);
-    border-bottom: 1px solid rgba(166, 153, 130, 0.45);
-    color: #3e3a33;
-}
-
-#aes-release-notes-dialog.aes-release-notes-theme-classic .aes-release-notes-badge,
-#aes-release-notes-dialog.aes-release-notes-theme-light .aes-release-notes-badge {
-    background: #f3ede0;
-    border: 1px solid rgba(166, 153, 130, 0.45);
-    color: #5b5145;
-}
-
-#aes-release-notes-dialog.aes-release-notes-theme-classic .aes-release-notes-close,
-#aes-release-notes-dialog.aes-release-notes-theme-light .aes-release-notes-close {
-    color: #6b6256;
-}
-
-#aes-release-notes-dialog.aes-release-notes-theme-classic .aes-release-notes-body,
-#aes-release-notes-dialog.aes-release-notes-theme-classic .aes-release-notes-footer,
-#aes-release-notes-dialog.aes-release-notes-theme-light .aes-release-notes-body,
-#aes-release-notes-dialog.aes-release-notes-theme-light .aes-release-notes-footer {
-    background: #f7f5ef;
-    color: #3e3a33;
-}
-
-#aes-release-notes-dialog.aes-release-notes-theme-classic .aes-release-notes-footer,
-#aes-release-notes-dialog.aes-release-notes-theme-light .aes-release-notes-footer {
-    border-top: 1px solid rgba(166, 153, 130, 0.35);
-}
-
-#aes-release-notes-dialog.aes-release-notes-theme-classic .aes-release-notes-card,
-#aes-release-notes-dialog.aes-release-notes-theme-light .aes-release-notes-card {
-    background: #fffdf8;
-    border: 1px solid rgba(166, 153, 130, 0.28);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+#aes-release-notes-dialog .aes-release-notes-card,
+#aes-release-notes-dialog .aes-release-notes-badge {
+    background: var(--color-bg-elevated, var(--aes-notes-card));
+    color: var(--modal-color-text, var(--aes-notes-ink));
+    border: 1px solid var(--color-border-subtle, var(--aes-notes-border));
 }
 
 #aes-footer-version {
@@ -786,7 +746,7 @@
     font: inherit;
 }
 /* Use the same theme tokens as AirlineSim's modern navigation. */
-#aes-menu.aes-navigation > button {
+#aes-menu.aes-navigation > button:not(.aes-native-trigger) {
     display: flex;
     align-items: center;
     gap: var(--spacing-xs, 3px);
@@ -803,10 +763,10 @@
     cursor: pointer;
     user-select: none;
 }
-#aes-menu.aes-navigation > button:hover, #aes-menu.aes-navigation > button[aria-expanded="true"] {
+#aes-menu.aes-navigation > button:not(.aes-native-trigger):hover, #aes-menu.aes-navigation > button:not(.aes-native-trigger)[aria-expanded="true"] {
     background: rgb(0 0 0 / 20%);
 }
-#aes-menu.aes-navigation > button[aria-expanded="true"] {
+#aes-menu.aes-navigation > button:not(.aes-native-trigger)[aria-expanded="true"] {
     border-bottom: 0;
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
@@ -825,7 +785,7 @@
 #aes-menu.aes-navigation .aes-menu-items {
     position: absolute;
     top: 100%;
-    left: 0;
+    left: var(--aes-menu-shift, 0px);
     z-index: 1100;
     min-width: 16rem;
     max-height: 75vh;
@@ -836,23 +796,21 @@
     border: 1px solid var(--nav-menu-popup-color-border, #353536);
     border-radius: var(--radius-md, 4px);
     background: var(--nav-menu-popup-color-background, #4d5052);
-    color: var(--nav-menu-item-color-text, #c7c7c7);
+    color: inherit;
     font-family: var(--font-sans, inherit);
     font-size: var(--font-size-sm, 11px);
     line-height: var(--line-height-normal, 1.4286);
     box-shadow: none;
 }
 #aes-menu.aes-navigation .aes-menu-items[hidden] { display: none; }
-@media (max-width: 600px) {
-    #aes-menu.aes-navigation > button { padding-inline: 4px; }
-    #aes-menu.aes-navigation .aes-menu-icon,
-    #aes-menu.aes-navigation .aes-menu-chevron { display: none; }
+/* The game's menubar becomes an equal-width bottom bar at 900px. */
+@media (max-width: 900px) {
+    #aes-menu.aes-navigation { display: contents; }
     #aes-menu.aes-navigation .aes-menu-items {
         position: fixed;
-        inset-inline: 6px;
-        top: var(--app-header-height, 60px);
-        min-width: 0;
-        max-height: calc(100dvh - var(--app-header-height, 60px) - 64px);
+        inset: auto 0 var(--main-menu-footer-height, 56px) auto;
+        max-width: 100vw;
+        max-height: calc(100dvh - var(--main-menu-footer-height, 56px));
     }
 }
 #aes-menu.aes-navigation .aes-menu-items a, #aes-menu.aes-navigation .aes-menu-items button {
@@ -867,7 +825,7 @@
     background: var(--nav-menu-item-color-background, transparent);
     color: var(--nav-menu-item-color-text, #c7c7c7);
     text-decoration: none;
-    text-align: left;
+    text-align: start;
     font: inherit;
     white-space: nowrap;
     cursor: pointer;
@@ -892,20 +850,12 @@
     background: var(--nav-menu-separator-color-background, #686868);
     margin: var(--spacing-sm, 6px) 0;
 }
-/* Preserve the legacy AES item icons within the native-style menu. */
-#aes-menu.aes-navigation .aes-menu-items .fa {
-    display: inline-block;
-    flex-shrink: 0;
-    width: 1.25em;
-    margin-right: var(--spacing-xs, 3px);
-    text-align: center;
-}
 #aes-about-dialog.aes-about-modal {
     padding: 0;
-    border: 1px solid #687078;
-    border-radius: 6px;
-    background: #30343a;
-    color: #f4f5f6;
+    border: 1px solid var(--modal-color-border, #687078);
+    border-radius: var(--modal-border-radius, 4px);
+    background: var(--modal-color-background, #30343a);
+    color: var(--modal-color-text, #f4f5f6);
     max-width: 94vw;
 }
 #aes-about-dialog::backdrop { background: #0008; }
@@ -935,13 +885,21 @@
     text-overflow: ellipsis;
 }
 .aes-read-feedback > button { flex: none; padding: 1px 6px; }
-.aes-read-details { max-width: min(600px, 90vw); max-height: 70vh; }
+.aes-read-details {
+    box-sizing: border-box;
+    max-width: min(600px, 90vw);
+    max-height: 70vh;
+    background-color: var(--modal-color-background, Canvas);
+    color: var(--modal-color-text, CanvasText);
+    border: 1px solid var(--modal-color-border, GrayText);
+    border-radius: var(--modal-border-radius, 4px);
+}
 .aes-read-details pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 .aes-competitor-summary { table-layout: fixed; width: 100%; }
 
 /* Comparison stays above the dashboard; results have a bounded scroll area. */
-.aes-schedule-diff { width: min(1100px, 94vw); max-height: 90vh; padding: 20px; border: 1px solid #888; border-radius: 8px; color: var(--aes-diff-ink); background: var(--aes-diff-bg); }
+.aes-schedule-diff { box-sizing: border-box; width: min(1100px, 94vw); max-height: 90vh; padding: 20px; border: 1px solid var(--modal-color-border, #888); border-radius: var(--modal-border-radius, 8px); color: var(--aes-diff-ink); background: var(--aes-diff-bg); }
 .aes-schedule-diff::backdrop { background: rgb(0 0 0 / 45%); }
 .aes-diff-heading, .aes-diff-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .aes-diff-heading h3 { margin: 0; }
@@ -955,8 +913,18 @@
 .aes-table-sort { font: inherit; color: inherit; background: transparent; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
 .aes-table-sort:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
 
-.aes-schedule-diff { --aes-diff-bg: #f7f5ef; --aes-diff-ink: #3e3a33; --aes-diff-muted: #625d54; color-scheme: light; }
-.aes-schedule-diff[data-theme="dark"] { --aes-diff-bg: #30343b; --aes-diff-ink: #f1f3f5; --aes-diff-muted: #c3c9d1; color-scheme: dark; }
+.aes-schedule-diff {
+    --aes-diff-bg: var(--modal-color-background, var(--aes-diff-fallback-bg, #f7f5ef));
+    --aes-diff-ink: var(--modal-color-text, var(--aes-diff-fallback-ink, #3e3a33));
+    --aes-diff-muted: var(--color-text-muted, var(--aes-diff-fallback-muted, #625d54));
+    color-scheme: var(--color-scheme, light);
+}
+.aes-schedule-diff[data-aes-theme="dark"] {
+    --aes-diff-fallback-bg: #30343b;
+    --aes-diff-fallback-ink: #f1f3f5;
+    --aes-diff-fallback-muted: #c3c9d1;
+    color-scheme: var(--color-scheme, dark);
+}
 .aes-schedule-diff .form-control, .aes-schedule-diff .btn { color: var(--aes-diff-ink); background: var(--aes-diff-bg); border: 1px solid var(--aes-diff-muted); }
 .aes-schedule-diff .text-muted { color: var(--aes-diff-muted); }
 
