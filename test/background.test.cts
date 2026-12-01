@@ -27,7 +27,7 @@ function background(settings: VMValue) {
             PageStateMatcher: function() {}, ShowAction: function() {}
         }
     };
-    runInNewContext(readFileSync(`${__dirname}/../build/extension/modules/storage-coordinator.js`,'utf8') + '\n' + source, { chrome, URL, importScripts() {} });
+    runInNewContext(readFileSync(`${__dirname}/../build/extension/modules/storage-coordinator.js`,'utf8') + '\n' + source, { chrome, navigator:{locks:(require('./support/storage-lock.cts') as import('./support/storage-lock.cts').API).storageLocks()}, URL, importScripts() {} });
     const message = (value: VMValue,sender={}) => {
         let response;
         const pending = listeners.message(value, sender, (result: VMValue) => { response = snapshot(result); });

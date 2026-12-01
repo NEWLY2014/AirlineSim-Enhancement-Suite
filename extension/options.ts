@@ -15,7 +15,8 @@ function isBackupType(value: unknown): value is AESModel.BackupType {
 }
 
 function isBackupEnvelope(value: unknown): value is AESModel.BackupEnvelope {
-    return isOptionsRecord(value) && isOptionsRecord(value.metadata) && isOptionsRecord(value.data) && !Object.hasOwn(value.data, RESTORE_RECOVERY_KEY);
+    return isOptionsRecord(value) && isOptionsRecord(value.metadata) && isOptionsRecord(value.data) && !Object.hasOwn(value.data, RESTORE_RECOVERY_KEY)
+        && (value.metadata.itemCount === undefined || value.metadata.itemCount === Object.keys(value.data).length);
 }
 
 $(function () {
@@ -218,15 +219,18 @@ async function createBackup() {
     let exporter: ReturnType<typeof createJsonExporter> | undefined;
     try {
         exporter = createJsonExporter();
-        const storage = chrome.storage.local as typeof chrome.storage.local & {getKeys?:()=>Promise<string[]>};
-        const keys = storage.getKeys ? await storage.getKeys() : Object.keys(await storage.get(null));
-        let count = 0;
-        for (const key of keys) {
-            if (key === RESTORE_RECOVERY_KEY) continue;
-            const item = (await storage.get(key))[key];
-            if (item === undefined || !matchesBackupType(key,item,backupType)) continue;
-            await exporter.record(key,item);count++;
-        }
+        const count = await AESStorage.run(async () => {
+            const storage = chrome.storage.local as typeof chrome.storage.local & {getKeys?:()=>Promise<string[]>};
+            const keys = storage.getKeys ? await storage.getKeys() : Object.keys(await storage.get(null));
+            let count = 0;
+            for (const key of keys) {
+                if (key === RESTORE_RECOVERY_KEY) continue;
+                const item = (await storage.get(key))[key];
+                if (item === undefined || !matchesBackupType(key,item,backupType)) continue;
+                await exporter!.record(key,item);count++;
+            }
+            return count;
+        });
         const metadata = {version:chrome.runtime.getManifest().version_name,created:new Date().toISOString(),type:backupType,itemCount:count};
         const blob = await exporter.finish(metadata);
         downloadBlob(`aes-backup-${backupType}-${new Date().toISOString().split('T')[0]}.json`,blob);
@@ -293,8 +297,9 @@ function restoreData() {
 
     showStatusMessage(AESI18n.t("Reading backup file..."), "info");
 
+    restoreBusy = true;
     const reader = new FileReader();
-    reader.onload = function () {
+    reader.onload = async function () {
         try {
             if (typeof reader.result !== "string") throw new Error(AESI18n.t("Unable to read backup text"));
             const backup: unknown = JSON.parse(reader.result);
@@ -304,47 +309,52 @@ function restoreData() {
                 throw new Error(AESI18n.t("Invalid backup file format"));
             }
 
+            const hashes = backup.metadata.sha256;
+            if (hashes !== undefined) {
+                if (!isOptionsRecord(hashes) || Object.keys(hashes).length !== Object.keys(backup.data).length) {
+                    throw new Error(AESI18n.t("Invalid backup file format"));
+                }
+                for (const [key, value] of Object.entries(backup.data)) {
+                    if (hashes[key] !== await aesContentHash(JSON.stringify(value))) throw new Error(AESI18n.t("Invalid backup file format"));
+                }
+            }
             showStatusMessage(
                 AESI18n.t("Restoring {0} items...", {"0": Object.keys(backup.data).length}),
                 "info"
             );
 
-            if (restoreMode === "replace") {
-                void replaceStorageData(backup.data);
-            } else {
-                restoreBusy = true;
-                void AESPersistence.options('merge',backup.data).then(() => {
-                    showStatusMessage(AESI18n.t('Data merged successfully! Please refresh the page.'),'success');
-                    setTimeout(() => location.reload(),2000);
-                },error => showStatusMessage(AESI18n.t('Error restoring data: {0}',{0:String(error)}),'error'))
-                    .finally(() => {restoreBusy=false;});
-            }
+            await applyBackup(restoreMode === 'replace' ? 'replace' : 'merge', backup.data);
         } catch (error) {
             showStatusMessage(
                 AESI18n.t("Error reading backup file: {0}", {"0": (error instanceof Error ? error.message : String(error))}),
                 "error"
             );
-        }
+        } finally { restoreBusy = false; }
     };
 
     reader.onerror = function () {
+        restoreBusy = false;
         showStatusMessage(AESI18n.t("Error reading backup file: {0}", {"0": (reader.error?.message || AESI18n.t("Unable to read file"))}), "error");
     };
     reader.readAsText(file);
 }
 
-async function replaceStorageData(data: AESModel.StorageSnapshot) {
-    if (restoreBusy) return;
-    restoreBusy = true;
+async function applyBackup(mode: 'merge' | 'replace', data: AESModel.StorageSnapshot) {
     try {
-        await AESPersistence.options('replace',data);
+        await AESStorage.run(() => AESBackup.restore(mode, data));
         $('#aes-restore-recovery').remove();
-        showStatusMessage(AESI18n.t('Data restored successfully! Please refresh the page.'), 'success');
+        const message = mode === 'replace' ? AESI18n.t('Data restored successfully! Please refresh the page.')
+            : AESI18n.t('Data merged successfully! Please refresh the page.');
+        showStatusMessage(message, 'success');
         setTimeout(() => location.reload(), 2000);
     } catch (error) {
-        try {displayRestoreRecovery((await chrome.storage.local.get(RESTORE_RECOVERY_KEY))[RESTORE_RECOVERY_KEY]);} catch { /* Keep the original restore error visible. */ }
-        showStatusMessage(AESI18n.t("Restore did not complete. Original data is retained or available through recovery. {0}", {"0": (error instanceof Error ? error.message : String(error))}), 'error');
-    } finally { restoreBusy = false; }
+        if (mode === 'replace') {
+            try {displayRestoreRecovery((await chrome.storage.local.get(RESTORE_RECOVERY_KEY))[RESTORE_RECOVERY_KEY]);} catch { /* Show the original error. */ }
+            showStatusMessage(AESI18n.t("Restore did not complete. Original data is retained or available through recovery. {0}", {0:String(error)}), 'error');
+        } else {
+            showStatusMessage(AESI18n.t('Error restoring data: {0}', {0:String(error)}), 'error');
+        }
+    }
 }
 function displayRestoreRecovery(value: unknown) {
     if (!isOptionsRecord(value) || !isOptionsRecord(value.previous)) return;

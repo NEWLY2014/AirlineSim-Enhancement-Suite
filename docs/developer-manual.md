@@ -167,3 +167,10 @@ mean the extension lacks site access, the page predates installation, or the
 listener failed to load. A mounted menu can still be hidden by page styles.
 The popup uses the existing extension permissions. The page never reloads itself
 to reconnect an invalidated extension context.
+
+
+## Local data and backups
+
+Game pages send mutations to the background worker. The options page restores files directly against the same storage area. Both use `AESStorage.run`, which acquires the same extension-origin Web Lock. Keep the entire read/modify/write operation inside that lock. The exporter holds it while reading and serializing records. Release the lock before waiting for user input.
+
+Daily schedule entries and captures reference flight tables by their SHA-256 digest within each airline record. Readers also accept the older inline arrays. Export resolves the references to the legacy layout, and import compacts inline tables. History cleanup drops tables once the last reference expires.

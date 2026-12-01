@@ -42,6 +42,12 @@ The extension should now be added and ready to use.
 
 Keep AES installed while checking. Uninstalling clears the extension's locally saved settings and extraction history. If you need to reinstall and backup is working, export your data first.
 
+### Backups and recovery
+
+Use **Create Backup → All Data** in the extension options to save a JSON file outside the browser profile. Keep that file if you plan to reinstall AES. New exports include a checksum for each record. Older AES backups can still be imported.
+
+**Merge** keeps existing history for dates or capture IDs already stored locally and adds missing history from the file. Imported settings take precedence. **Replace** restores the file's contents and removes records absent from it. If a replacement is interrupted, open Options and choose **Recover data from before restore** before making another backup. Recovery needs a readable extension database. If Chrome can no longer read it, an earlier downloaded backup can be imported after reinstalling AES.
+
 ## Pricing settings
 
 In AES Settings → Inventory Pricing, choose **Step rules** or **Control-point pricing**

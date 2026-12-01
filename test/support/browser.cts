@@ -35,13 +35,15 @@ function browser(t: Cleanup, { html = '', path = '/app/info/ors', data = {}, hel
     const dom = new JSDOM(html, { url: `https://paine.airlinesim.aero${path}`, runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window as unknown as import('./fixtures.cts').TestWindow;
     const dispose = documentTeardown(w);
+    Object.defineProperty(w.crypto, 'subtle', {value:crypto.subtle});
+    w.TextEncoder = TextEncoder;
     w.structuredClone = structuredClone;
     w.HTMLDialogElement.prototype.showModal = function() { this.open = true; };
     w.HTMLDialogElement.prototype.close = function() { this.open = false; this.dispatchEvent(new w.Event("close")); };
     w.Worker = class {
         scope: {onmessage?: (event: {data: unknown}) => void; postMessage?: (data: unknown) => void};
         onmessage?: (event: {data: unknown}) => void;
-        constructor(){const scope: typeof this.scope={};(require('node:vm') as typeof import('node:vm')).runInNewContext(source('modules/json-worker.js'),{globalThis:scope,Blob});this.scope=scope;scope.postMessage=(data: unknown)=>queueMicrotask(()=>this.onmessage?.({data}));}
+        constructor(){const scope: typeof this.scope={};(require('node:vm') as typeof import('node:vm')).runInNewContext(source('modules/json-worker.js'),{globalThis:scope,Blob,crypto,TextEncoder});this.scope=scope;scope.postMessage=(data: unknown)=>queueMicrotask(()=>this.onmessage?.({data}));}
         postMessage(data: unknown){queueMicrotask(()=>this.scope.onmessage!({data}));}
         terminate(){}
     };
@@ -90,6 +92,7 @@ function browser(t: Cleanup, { html = '', path = '/app/info/ors', data = {}, hel
         } }
     };
     const queueJobs = new Map<string, VMValue>();
+    Object.defineProperty(w.navigator,'locks',{value:(require('./coordinator.cts') as import('./coordinator.cts').API).locksFor(w.chrome)});
     const dispatch = coordinator(w.chrome);
     const pageSender = sender(w.location.href);
     w.chrome.runtime.sendMessage = (message, callback) => {

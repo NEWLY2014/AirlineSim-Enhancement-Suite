@@ -131,7 +131,7 @@ test('F06: failed replacement after journaling can recover across page reload', 
     const p=await options(t,original);
     p.failures.remove='Delete failed';
     p.w.target={settings:{important:'replacement'}};
-    await p.run('replaceStorageData(window.target)');
+    await p.run("applyBackup('replace',window.target)");
     assert.deepEqual(p.saved.aesRestoreRecoveryV1.previous,original);
     assert.deepEqual(p.saved.settings,{important:'replacement'});
     const q=await options(t,p.saved);

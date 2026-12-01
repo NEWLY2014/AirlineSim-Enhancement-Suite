@@ -5,6 +5,12 @@ const {join} = (require('node:path') as typeof import('node:path'));
 const {webcrypto} = (require('node:crypto') as typeof import('node:crypto'));
 let nextTab = 1;
 const contentListeners = new WeakMap<MockChrome['runtime'], Listener[]>();
+const {storageLocks} = require('./storage-lock.cts') as import('./storage-lock.cts').API;
+const locksByRuntime = new WeakMap<MockChrome['runtime'], ReturnType<typeof storageLocks>>();
+function locksFor(chrome: MockChrome) {
+    if (!locksByRuntime.has(chrome.runtime)) locksByRuntime.set(chrome.runtime, storageLocks());
+    return locksByRuntime.get(chrome.runtime)!;
+}
 function coordinator(chrome: MockChrome, {session = {}, liveTabs = null}: {session?: FixtureData; liveTabs?: Set<number> | null} = {}) {
     const listeners: Listener[] = [];
     if (!contentListeners.has(chrome.runtime)) {
@@ -31,7 +37,7 @@ function coordinator(chrome: MockChrome, {session = {}, liveTabs = null}: {sessi
             }
         }
     };
-    const context = createContext({chrome:workerChrome,URL,TextEncoder,crypto:webcrypto});
+    const context = createContext({chrome:workerChrome,navigator:{locks:locksFor(chrome)},URL,TextEncoder,crypto:webcrypto});
     for (const file of ['storage-coordinator.js','schedule-storage.js','options-summary.js']) {
         runInContext(readFileSync(join(__dirname,'../../build/extension/modules/'+file),'utf8'), context);
     }
@@ -44,7 +50,7 @@ function coordinator(chrome: MockChrome, {session = {}, liveTabs = null}: {sessi
     };
 }
 function sender(url: string) {return {id:'aes-test',frameId:0,tab:{id:nextTab++},documentId:webcrypto.randomUUID(),url};}
-const api ={coordinator,sender,notify:(chrome: MockChrome,message: VMValue)=>{for(const fn of [...contentListeners.get(chrome.runtime)!])fn(message,{id:chrome.runtime.id},()=>{});}};
+const api ={locksFor,coordinator,sender,notify:(chrome: MockChrome,message: VMValue)=>{for(const fn of [...contentListeners.get(chrome.runtime)!])fn(message,{id:chrome.runtime.id},()=>{});}};
 
 export type API = typeof api;
 module.exports = api;

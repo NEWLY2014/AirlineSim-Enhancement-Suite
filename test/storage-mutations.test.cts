@@ -16,7 +16,7 @@ test('local storage has one background mutation boundary and no page can close i
             if(file.isDirectory()) scan(path);
             else if(file.name.endsWith('.ts')) {
                 const source=readFileSync(path,'utf8');
-                if(file.name!=='storage-coordinator.ts') assert.doesNotMatch(source,/chrome\.storage\.local\.(set|remove|clear)\s*\(/,path);
+                if(file.name!=='local-storage.ts') assert.doesNotMatch(source,/chrome\.storage\.local\.(set|remove|clear)\s*\(/,path);
                 assert.doesNotMatch(source,/window\.close\s*\(/,path);
             }
         }

@@ -204,3 +204,65 @@ test('worker export failure restores the button without downloading an incomplet
     await until(()=>p.w.document.querySelector<HTMLElement>('#aes-status-message')!.textContent.includes('serialization failed'));
     assert.equal(p.downloads.length,0);assert.equal(button!.disabled,false);assert.equal(terminated,true);
 });
+
+test('replacement rejects inconsistent counts, changed records and empty payloads before saving',async t=>{
+    const p=await options(t,{keep:42});
+    for (const backup of [
+        {metadata:{itemCount:3},data:{}},
+        {metadata:{itemCount:0},data:{}},
+        {metadata:{itemCount:1,sha256:{keep:'incorrect'}},data:{keep:1}}
+    ]) {
+        selectBackup(p,JSON.stringify(backup),'replace');
+        await until(()=>p.w.document.querySelector('#aes-status-message')!.classList.contains('status-error'));
+        assert.deepEqual(p.saved,{keep:42});
+        assert.equal(p.calls.length,0);
+    }
+});
+
+test('default merge preserves newer local dates and accepts legacy inline schedules',async t=>{
+    const p=await options(t,{s:{type:'schedule',date:{B:{schedule:[]}}}});
+    selectBackup(p,JSON.stringify({metadata:{},data:{s:{type:'schedule',date:{A:{schedule:[]}}}}}),'merge');
+    await until(()=>p.saved.s.date.A);
+    assert.deepEqual(p.saved.s.date.B,{schedule:[]});
+    assert.deepEqual(p.saved.s.tables[p.saved.s.date.A.tableId],[]);
+});
+
+test('export reads one consistent version while the worker has a queued restore',async t=>{
+    const p=await options(t,{a:'old',b:'old'});
+    const get=p.w.chrome.storage.local.get.bind(p.w.chrome.storage.local);
+    let resume: (()=>void) | undefined;
+    p.w.chrome.storage.local.get=(keys,callback)=>{
+        if(keys==='b' && !callback) return new Promise(resolve=>{resume=()=>resolve(get(keys));});
+        return get(keys,callback);
+    };
+    const exporting=p.run('createBackup()');
+    await until(()=>resume);
+    const writing=new Promise(resolve=>p.dispatch({type:'AES_OPTIONS_STORAGE',op:'merge',data:{a:'new',b:'new'}},p.sender,resolve));
+    resume!();
+    await Promise.all([exporting,writing]);
+    assert.deepEqual(JSON.parse(await p.downloads[0].text()).data,{a:'old',b:'old'});
+    assert.deepEqual(p.saved,{a:'new',b:'new'});
+});
+
+test('an interrupted restore cannot export its intermediate state as a good backup',async t=>{
+    const p=await options(t,{a:'partial',aesRestoreRecoveryV1:{previous:{a:'original'}}});
+    await p.run('createBackup()');
+    assert.equal(p.downloads.length,0);
+    assert.match(p.w.document.querySelector('#aes-status-message')!.textContent!,/interrupted restore/);
+});
+
+test('compact schedules export readable legacy snapshots and drop unreferenced tables on pruning',async t=>{
+    const today=new Date().toISOString().slice(0,10).replace(/-/g,'');
+    const schedule={type:'schedule',date:{20000101:{tableId:'old'},[today]:{tableId:'live'}},
+        captures:{a:{date:today,tableId:'live'}},tables:{old:[{v:0}],live:[{v:1}]}};
+    const p=await options(t,{s:schedule});
+    await p.run('createBackup()');
+    const backup=JSON.parse(await p.downloads[0].text());
+    assert.deepEqual(backup.data.s.date[today].schedule,[{v:1}]);
+    assert.deepEqual(backup.data.s.captures.a.schedule,[{v:1}]);
+    assert.equal(backup.data.s.tables,undefined);
+    assert.match(backup.metadata.sha256.s,/^[a-f0-9]{64}$/);
+    p.run('clearOldData()');
+    await until(()=>!p.saved.s.date['20000101']);
+    assert.deepEqual(p.saved.s.tables,{live:[{v:1}]});
+});
