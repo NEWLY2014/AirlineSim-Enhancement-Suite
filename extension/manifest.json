@@ -49,7 +49,10 @@
             ],
             "matches": [
                 "https://*.airlinesim.aero/app/*",
-                "https://*.airlinesim.aero/action/*"
+                "https://*.airlinesim.aero/action/*",
+                "https://*.airlinesim.aero/ui",
+                "https://*.airlinesim.aero/ui?*",
+                "https://*.airlinesim.aero/ui/*"
             ]
         },
         {
@@ -66,7 +69,7 @@
                 "content_flightSchedule.js"
             ],
             "matches": [
-                "https://*.airlinesim.aero/app/info/enterprises/*tab=3"
+                "https://*.airlinesim.aero/app/info/enterprises/*"
             ]
         },
         {

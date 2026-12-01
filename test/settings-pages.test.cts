@@ -161,6 +161,25 @@ test('settings renders incomplete preferences without saving fallback values', a
     assert.equal(p.calls.length, 0);
 });
 
+test('settings reports a failed read without treating missing callback data as empty preferences',async t=>{
+    const p=browser(t,{html:header+'<div class="bootstrap container-fluid"><h1>Settings</h1></div>',
+        path:'/app/enterprise/settings',data:{settings:{custom:true}}});
+    const get=p.w.chrome.storage.local.get;
+    p.w.chrome.storage.local.get=(keys,callback)=>{
+        if (callback && Array.isArray(keys) && keys.includes('settings')) {
+            p.w.chrome.runtime.lastError={message:'Corruption: failed to read preferences'};
+            try { callback(undefined); } finally { delete p.w.chrome.runtime.lastError; }
+            return;
+        }
+        return get(keys,callback);
+    };
+    p.load('content_settings.js');
+    await until(()=>p.errors.length);
+    assert.match(String(p.errors[0][1]),/Corruption: failed to read preferences/);
+    assert.equal(p.w.document.getElementById('aes-settings-root'),null);
+    assert.deepEqual(p.saved.settings,{custom:true});
+});
+
 test('personnel normalizes old numeric settings and keeps page state isolated', async t => {
     const p = browser(t, { html: staff, path: '/action/enterprise/staffOverview', data: {
         settings: { personnelManagement: { type: 'absolute', value: '50', auto: 0, custom: true } }
@@ -177,7 +196,7 @@ test('personnel normalizes old numeric settings and keeps page state isolated', 
 });
 
 
-test('native settings tab integration restores the host DOM on ownership loss',async t=>{
+test('switching back from AES settings restores the native panel and its draft',async t=>{
     const native='<div class="as-panel"><ul class="nav nav-tabs"><li class="tab0 active"><a href="?tab=0">General settings</a></li><li class="tab1"><a href="?tab=1">Game settings</a></li></ul><div class="tab-content"><form><textarea>Unsaved</textarea></form></div></div>';
     const p=browser(t,{html:header+'<div class="bootstrap container-fluid"><h1>Settings</h1>'+native+'</div>',path:'/app/enterprise/settings',data:{settings:{settingsSection:'Flight Info'}}});
     p.load('content_settings.js');await until(()=>p.w.document.querySelector<HTMLElement>('#aes-settings-tab'));
@@ -186,9 +205,26 @@ test('native settings tab integration restores the host DOM on ownership loss',a
     p.w.document.querySelector<HTMLElement>('#aes-settings-tab')!.click();
     assert.equal(p.w.document.querySelector<HTMLElement>('.tab-content')!.hidden,true);
     assert.equal(p.calls.length,0);
-    p.run('AES._ownershipLostCallbacks.forEach(fn=>fn())');
-    assert.equal(p.w.document.querySelector<HTMLElement>('#aes-settings-root'),null);
-    assert.equal(p.w.document.querySelector<HTMLElement>('.as-panel')!.outerHTML,native);
+    p.w.document.querySelector<HTMLElement>('.tab0 a')!.click();
+    assert.equal(p.w.document.querySelector<HTMLElement>('.tab-content')!.hidden,false);
+    assert.equal(p.w.document.querySelector<HTMLElement>('#aes-settings-root')!.hidden,true);
+    assert.equal(p.w.document.querySelector('textarea')!.value,'Unsaved');
+});
+
+test('settings can open before the airline selector hydrates and retain a pricing draft after native replacement',async t=>{
+    const native='<div class="bootstrap container-fluid"><h1>Settings</h1></div>';
+    const p=browser(t,{html:header.replace(/<span class="_name_test">[^<]*<\/span>/,'')+native,
+        path:'/app/enterprise/settings',data:{settings:{invPricing:pricing()}}});
+    p.load('content_settings.js');
+    await until(()=>p.w.document.getElementById('aes-input-invPricing-min-price'));
+    const first=p.w.document.querySelector<HTMLInputElement>('#aes-input-invPricing-min-price')!;
+    first.value='71';
+    p.w.document.querySelector('.container-fluid')!.outerHTML=native;
+    await until(()=>p.w.document.getElementById('aes-input-invPricing-min-price'));
+    assert.equal(first.isConnected,false);
+    assert.equal(p.w.document.querySelector<HTMLInputElement>('#aes-input-invPricing-min-price')!.value,'71');
+    assert.equal(p.w.document.querySelectorAll('#aes-settings-root').length,1);
+    assert.equal(p.calls.length,0);
 });
 
 test('curve editor preserves legacy rules, validates points, sorts them and retains cabin drafts',async t=>{

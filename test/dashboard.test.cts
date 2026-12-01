@@ -15,6 +15,42 @@ function dashboard(t: TestContext,tab='general',data: FixtureData={}) {
 async function load(p: BrowserPage,selector='#aes-dashboard-root'){p.load('content_dashboard.js');await until(()=>p.w.document.querySelector<HTMLElement>(selector));}
 const button=(p: BrowserPage,text: string)=>[...p.w.document.querySelectorAll<HTMLButtonElement>('#aes-dashboard-root button')].find(b=>b.textContent===text);
 
+test('dashboard mounts after a late game context and remounts when the native dashboard is replaced',async t=>{
+    const native='<div class="bootstrap container-fluid"><h1>Dashboard</h1><div id="enterprise-dashboard"></div></div>';
+    const p=browser(t,{html:native,path:'/app/enterprise/dashboard',data:{settings:{general:{defaultDashboard:'routeManagement'}},paine42schedule:schedule()}});
+    p.load('content_dashboard.js');
+    await new Promise(resolve=>setTimeout(resolve,25));
+    assert.equal(p.w.document.getElementById('aes-dashboard-root'),null);
+    assert.equal(p.calls.length,0);
+    const partialHeader=header.replace('"fixedEnterpriseId":42,','');
+    p.w.document.body.insertAdjacentHTML('afterbegin',partialHeader+'<a href="/app/info/enterprises/77">Other Air</a>');
+    await new Promise(resolve=>setTimeout(resolve,25));
+    assert.equal(p.w.document.getElementById('aes-dashboard-root'),null);
+    assert.equal(p.calls.length,0);
+    p.w.document.querySelector('script')!.remove();
+    p.w.document.getElementById('header')!.remove();
+    p.w.document.body.insertAdjacentHTML('afterbegin',header);
+    await until(()=>p.w.document.getElementById('aes-row-AAABBB'));
+    const first = p.w.document.getElementById('aes-dashboard-root')!;
+    p.w.document.querySelector('.container-fluid')!.outerHTML=native;
+    await until(()=>p.w.document.getElementById('aes-row-AAABBB'));
+    assert.equal(first.isConnected,false);
+    assert.equal(p.w.document.querySelectorAll('#aes-dashboard-root').length,1);
+    assert.equal(p.saved.settings.general.dashboardFilterScopeKey,'paine:42');
+    assert.equal(p.errors.length,0);
+});
+
+test('legacy dashboard resolves its airline from the native facts table',async t=>{
+    const html='<script>window.frontendSettings = {"server":{"time":"2026-09-08T00:00:00Z"}};</script>'+
+        '<div id="enterprise-dashboard"><a href="/app/info/enterprises/77?tab=2">Other Air</a><div class="as-panel facts"><table><tbody>'+
+        '<tr><th>Name</th><td><a href="/app/info/enterprises/42">Legacy Air</a></td></tr>'+
+        '<tr><th>Code</th><td>LA</td></tr></tbody></table></div></div>';
+    const p=browser(t,{html,path:'/app/enterprise/dashboard',data:{settings:{general:{defaultDashboard:'routeManagement'}},paine42schedule:schedule()}});
+    await load(p,'#aes-row-AAABBB');
+    assert.equal(p.saved.settings.general.dashboardFilterScopeKey,'paine:42');
+    assert.equal(p.errors.length,0);
+});
+
 test('dashboard route totals and selected inventory action retain route identity',async t=>{
     const p=dashboard(t,'routeManagement',{paine42schedule:schedule()});await load(p,'#aes-table-routeManagement tbody tr');
     const row=p.w.document.querySelector<HTMLElement>('#aes-row-AAABBB');assert.equal(row!.querySelector<HTMLElement>('.aes-paxFreq')!.textContent,'7');assert.equal(row!.querySelector<HTMLElement>('.aes-totalFreq')!.textContent,'9');
@@ -102,10 +138,10 @@ test('late aircraft reads cannot replace another dashboard tab',async t=>{
     assert.ok(p.w.document.querySelector<HTMLElement>('#aes-div-dashboard-general'));assert.equal(p.w.document.querySelector<HTMLElement>('#aircraft-id-1'),null);
 });
 
-test('ownership loss during initialization prevents mounting and settings writes',async t=>{
+test('extension disconnection during initialization prevents mounting and settings writes',async t=>{
     const p=dashboard(t);const get=p.w.chrome.storage.local.get;let finish!: (...args: import("./support/fixtures.cts").VMValue[]) => void;
     p.w.chrome.storage.local.get=(keys,callback)=>{finish=()=>get(keys,callback);};p.load('content_dashboard.js');await until(()=>finish);
-    p.run('AES.isPageOwner=()=>false; AES._ownershipLostCallbacks.forEach(fn=>fn());');finish();
+    delete p.w.chrome.runtime.id;finish();
     assert.equal(p.w.document.querySelector<HTMLElement>('#aes-dashboard-root'),null);assert.equal(p.calls.length,0);
 });
 

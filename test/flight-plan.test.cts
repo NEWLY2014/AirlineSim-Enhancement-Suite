@@ -259,17 +259,16 @@ test('stop scheduling cancels a coroutine waiting for planner day updates', asyn
     assert.doesNotMatch(p.w.document.querySelector<HTMLElement>('#aes-aircraft-flight-plan-runtime')!.textContent,/failed/);
 });
 
-test('losing page ownership while applying prevents subsequent form submission', async t => {
+test('extension disconnection while applying prevents subsequent form submission', async t => {
     const p = page(t,{data:{[templateKey]:template()}});
     await load(p);
     button(p,'Start scheduling')!.click();
     await until(() => p.w.document.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked);
-    p.run('AES.isPageOwner = () => false; AES._ownershipLostCallbacks.forEach(fn => fn());');
+    delete p.w.chrome.runtime.id;
     const before = JSON.parse(JSON.stringify(p.saved[jobKey]));
     await new Promise(resolve => setTimeout(resolve,180));
     assert.equal(p.submissions.length,0);
     assert.deepEqual(p.saved[jobKey],before);
-    assert.equal(p.w.document.querySelector<HTMLElement>('#aes-aircraft-flight-plan-panel'),null);
 });
 
 test('duplicate start clicks produce only one form submission', async t => {
@@ -311,14 +310,14 @@ test('malformed current-version templates and jobs are retained without automati
     }
 });
 
-test('pending initialization does not recreate the panel or save after ownership loss', async t => {
+test('pending initialization does not recreate the panel or save after extension disconnection', async t => {
     const p = page(t,{data:{[templateKey]:template()}});
     let finish!: (...args: import("./support/fixtures.cts").VMValue[]) => void;
     const originalGet = p.w.chrome.storage.local.get;
     p.w.chrome.storage.local.get = (keys,callback) => { finish = () => originalGet(keys,callback); };
     p.load('content_aircraftFlightPlan.js');
     await until(() => finish);
-    p.run('AES.isPageOwner = () => false; AES._ownershipLostCallbacks.forEach(fn => fn());');
+    delete p.w.chrome.runtime.id;
     finish();
     await new Promise(resolve => setTimeout(resolve,30));
     assert.equal(p.w.document.querySelector<HTMLElement>('#aes-aircraft-flight-plan-panel'),null);

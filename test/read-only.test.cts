@@ -38,12 +38,15 @@ test('HTTP errors, login responses, wrong airline, wrong tab and redirected targ
     }
     assert.equal(cancels,5);assert.deepEqual(p.saved,{});
 });
-test('ownership loss aborts an in-flight read and cannot save its result',async t=>{
+test('an invalidated extension context aborts an in-flight read and cannot save its result',async t=>{
     const p=page(t);let started=false;
     p.w.fetch=(url,options)=>new Promise((resolve,reject)=>{started=true;options.signal.addEventListener('abort',()=>reject(new Error('aborted')));});
     const result=p.run("AESRead.fetchDocument('/action/info/flight?id=1')");
     const rejected=assert.rejects(result,/aborted/);
-    await until(()=>started);p.run('AES.isPageOwner=()=>false; AES._ownershipLostCallbacks.forEach(fn=>fn());');await rejected;assert.deepEqual(p.saved,{});
+    await until(()=>started);
+    delete p.w.chrome.runtime.id;
+    p.w.document.body.append(p.w.document.createElement('span'));
+    await rejected;assert.deepEqual(p.saved,{});
 });
 test('financial parser rejects incomplete and non-private pages rather than replacing old profits',async t=>{
     const p=page(t);
@@ -143,7 +146,7 @@ test('HTTP 200 Unexpected Error stops collection and pauses the shared queue',as
 test('error detection ignores script text and Retry-After supports HTTP dates',async t=>{
     const p=page(t),send=p.w.chrome.runtime.sendMessage,messages: VMValue[]=[];
     p.w.chrome.runtime.sendMessage=(m,cb)=>{messages.push(m);return send!(m,cb);};
-    assert.equal(p.run("AES.isServerErrorPage(new DOMParser().parseFromString('<script>const example=\"Unexpected Error\";</script><p>Too many requests in an example</p>','text/html'))"),false);
+    assert.equal(p.run("AESGamePage.hasResponseError(new DOMParser().parseFromString('<script>const example=\"Unexpected Error\";</script><p>Too many requests in an example</p>','text/html'))"),false);
     p.w.retryDate=new Date(Date.now()+180000).toUTCString();
     await p.run('AES.pausePageQueue(window.retryDate)');
     assert.ok(messages[0].delay>=178000&&messages[0].delay<=180000);
@@ -154,4 +157,31 @@ test('standalone error page reports a cooldown even without a game header',async
     p.w.chrome.runtime.sendMessage=(m,cb)=>{messages.push(m);return send!(m,cb);};
     p.load('helpers.js');await until(()=>messages.some(m=>m.op==='cooldown'));
     assert.equal(messages.filter(m=>m.op==='cooldown').length,1);
+});
+
+test('a server error document preserves saved language and pending work inside a game shell',async t=>{
+    const data={aesGameLanguage:'de',settings:{personnelManagement:{type:'absolute',value:500,auto:1,alreadyUpdated:['7']}}};
+    const p=browser(t,{helpers:false,path:'/action/enterprise/staffOverview',data,
+        html:'<html lang="en"><title>AirlineSim — Unexpected Error</title>'+html+
+            '<div class="container-fluid"></div><div class="container-fluid"></div>'+
+            '<main class="bootstrap container-fluid"><h1>Unexpected Error</h1></main>'});
+    const send=p.w.chrome.runtime.sendMessage,messages:VMValue[]=[];
+    p.w.chrome.runtime.sendMessage=(message,reply)=>{messages.push(message);return send!(message,reply);};
+    for(const script of ['modules/startup-diagnostics.js','helpers.js','modules/aes-menu.js','modules/startup-check.js','content_personnelManagement.js'])p.load(script);
+    await p.run('new Promise(resolve=>jQuery(()=>setTimeout(resolve,0)))');
+    assert.deepEqual(messages.map(message=>message.op),['cooldown']);
+    assert.deepEqual(p.saved,data);
+    assert.equal(p.w.document.querySelector('#aes-menu,#aes-personnel-management-root,#aes-startup-error'),null);
+});
+
+test('ordinary headings and local notices keep the document available while explicit response errors stop automated reads',t=>{
+    const p=page(t);
+    const check=(markup:string)=>{
+        p.w.sample=markup;
+        return Array.from(p.run("(()=>{const doc=new DOMParser().parseFromString(window.sample,'text/html');return [AESGamePage.isErrorDocument(doc),AESGamePage.hasResponseError(doc)];})()"));
+    };
+    assert.deepEqual(check('<title>Unexpected Error Airlines | AirlineSim</title><h1>Unexpected Error Airlines</h1>'),[false,false]);
+    assert.deepEqual(check('<main><h1>Dashboard</h1><p class="feedbackPanelERROR">Too many requests. Please retry.</p></main>'),[false,true]);
+    assert.deepEqual(check('<title>429 Too Many Requests</title>'),[true,true]);
+    assert.deepEqual(check('<h1>Header</h1><main><h1>请求过于频繁</h1></main>'),[true,true]);
 });

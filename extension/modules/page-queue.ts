@@ -164,7 +164,7 @@
         transaction(async s => {
             const now = Date.now();
             if (message.op === 'cooldown') {
-                if (!sender.url || !/^https:\/\/[^/]+\.airlinesim\.aero\/(?:app|action)\//.test(sender.url)) return {ok:false,error:'Unsupported queue destination.'};
+                if (!sender.url || !/^https:\/\/[^/]+\.airlinesim\.aero\/(?:(?:app|action)\/|ui(?:[\/?#]|$))/.test(sender.url)) return {ok:false,error:'Unsupported queue destination.'};
                 // Concurrent requests can report the same limiting episode. Only
                 // increase backoff when requests resume and encounter another error.
                 if (now >= (s.cooldownUntil || 0)) {

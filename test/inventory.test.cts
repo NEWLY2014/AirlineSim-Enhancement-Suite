@@ -16,7 +16,7 @@ function inventory(t: TestContext,{rows=row(),current=100,data={},grouped=false}
     Object.defineProperty(p.w.HTMLElement.prototype,'innerText',{get(){return this.textContent;},set(v){this.textContent=v;},configurable:true});
     // Resolve the controlled airline without relying on unrelated enterprise-page markup.
     p.run('AES.getAirline = AES.getCurrentAirline');
-    p.w.close = (() => { const close=p.w.close.bind(p.w); t.after(close); return () => {p.closed++;};})();
+    p.w.close = () => {p.closed++;};
     const send=p.w.chrome.runtime.sendMessage;
     p.w.chrome.runtime.sendMessage=(message: { type: string; },reply: (arg0: { ok: boolean; }) => void)=>{
         if(message.type==='AES_CLOSE_TAB'){p.closed++;reply({ok:true});return;}
@@ -30,6 +30,21 @@ function inventory(t: TestContext,{rows=row(),current=100,data={},grouped=false}
 }
 async function load(p: BrowserPage) {p.load('content_inventory.js');await until(()=>p.w.document.querySelector<HTMLTableRowElement>('#aes-table-analysis tbody tr'));}
 const click = (p: BrowserPage,id: string) => p.w.document.querySelector<HTMLElement>(id)!.click();
+
+test('inventory waits for the game clock and controlled airline before rendering or saving',async t=>{
+    const p=inventory(t,{data:{settings:settings({autoAnalysisSave:1})}});
+    p.w.document.querySelector('script')!.remove();
+    p.w.document.getElementById('header')!.remove();
+    p.load('content_inventory.js');
+    await new Promise(resolve=>setTimeout(resolve,30));
+    assert.equal(p.w.document.getElementById('aes-table-analysis'),null);
+    assert.equal(p.calls.length,0);
+    p.w.document.body.insertAdjacentHTML('afterbegin',header);
+    await until(()=>p.saved[key]?.date['20260908']);
+    assert.ok(p.w.document.getElementById('aes-table-analysis'));
+    assert.equal(p.saved.painenullAAABBBrouteAnalysis,undefined);
+    assert.equal(p.errors.length,0);
+});
 
 test('inventory computes current-price recommendations and saves a snapshot',async t=>{
     const p=inventory(t);await load(p);
@@ -137,14 +152,14 @@ test('native table replacement with unchanged row counts refreshes analysis',asy
     assert.equal(p.saved[key].date['20260908'].data.Y.totalBkd,50);
 });
 
-test('loss of ownership during pending persistence prevents form submission',async t=>{
+test('extension disconnection during pending persistence prevents form submission',async t=>{
     const p=inventory(t);await load(p);
     const original=p.w.chrome.storage.local.set;let finish!: () => void;
     p.w.chrome.storage.local.set=(values,callback)=>values[key]?new Promise<void>(resolve=>{finish=()=>{original(values,callback);resolve();};}):original(values,callback);
     click(p,'#aes-btn-invPricing-apply-new-prices');await until(()=>finish);
-    p.run('AES.isPageOwner=()=>false; AES._ownershipLostCallbacks.forEach(fn=>fn());');finish();
+    delete p.w.chrome.runtime.id;finish();
     await new Promise(resolve=>setTimeout(resolve,20));
-    assert.equal(p.submissions.length,0);assert.equal(p.w.document.querySelector<HTMLElement>('#aes-div-analysis'),null);
+    assert.equal(p.submissions.length,0);
 });
 
 test('invalid pricing configuration and incomplete flight rows do not submit or save',async t=>{

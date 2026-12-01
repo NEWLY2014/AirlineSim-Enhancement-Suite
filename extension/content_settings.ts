@@ -3,25 +3,28 @@
 //MAIN
 var settings: Record<string, unknown>;
 let settingsArea: JQuery;
-let cleanupSettings=()=>{};
 let rememberPricingDraft=()=>{};
 let pricingClipboard: {cabin: string; mode: 'steps' | 'curve'; minPrice: number; maxPrice: number;
     steps?: AESModel.PricingStep[]; points?: AESModel.PricingPoint[]} | undefined;
 let pricingModeDraft:'steps' | 'curve' | undefined;
 const pricingDrafts:Partial<Record<AESModel.Cabin,AESModel.PricingRecommendation>>={};
-const SETTINGS_SCRIPT_ENABLED = AES.runContentScript("content_settings", function() {
+AES.runContentScript("content_settings", function() {
     chrome.storage.local.get(['settings'], function(result) {
-        AES.waitForElement(() => $(AES.getPageContainer() || []), function() {
-            if (!AES.isPageOwner()) return;
-            settings = AES.isRecord(result.settings) ? result.settings : {};
-            displaySettings();
-        }, {
-            scriptName: "content_settings",
-            errorMessage: "Settings insertion target page content container was not found"
-        });
+        if (chrome.runtime.lastError) {
+            AES.reportContentScriptError('content_settings', new Error(chrome.runtime.lastError.message));
+            return;
+        }
+        settings = AES.isRecord(result.settings) ? result.settings : {};
+        waitForSettingsPage();
     });
-});
-if (SETTINGS_SCRIPT_ENABLED) AES.whenPageOwnershipLost(()=>cleanupSettings());
+}, { waitForAirlineName: false });
+
+function waitForSettingsPage() {
+    AES.waitForElement(() => AES.getPageContainer(), displaySettings, {
+        scriptName: "content_settings",
+        errorMessage: "Settings insertion target page content container was not found"
+    });
+}
 
 function bindTabKeys(list: JQuery) {
     list.on('keydown.aesSettings', '[role="tab"]', function(event) {
@@ -34,7 +37,6 @@ function bindTabKeys(list: JQuery) {
 }
 
 function displaySettings() {
-    cleanupSettings();
     const main=$(AES.getPageContainer() || []);
     const nativeTabs=main.find('.nav-tabs').filter((_,el)=>!!el.parentElement?.querySelector(':scope > .tab-content')).first();
     const nativeContent=nativeTabs.parent().children('.tab-content').first();
@@ -123,13 +125,20 @@ function displaySettings() {
     bindTabKeys(groups);
     showGroup(Math.max(0,names.indexOf(String(settings.settingsSection || ''))));
     activate(!nativeTabs.length);
-    AES.markOwnedElements([root[0],top[0]]);
-    cleanupSettings=()=>{
+    AES.setElementLanguage([root[0],top[0]]);
+    const observer = new MutationObserver(() => {
+        if (root[0].isConnected && top[0].isConnected && (!nativeContent.length || nativeContent[0].isConnected)) return;
+        observer.disconnect();
+        if (!AES.isContextActive()) return;
+        rememberPricingDraft();
+        rememberPricingDraft = () => {};
         tabSizeObserver?.disconnect();
         tabs.off('.aesSettings');$(nativeItems).find('a').off('.aesSettings');
         root.remove();top.remove();restore.forEach(action=>action());
         if(!nativeTabs.length) tabs.remove();
-    };
+        waitForSettingsPage();
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
 }
 //FLight Info
 function displayFlightInfoSettings() {
@@ -403,11 +412,11 @@ function invPricingRecStepHandle() {
         let newCmpSettings: AESModel.PricingRecommendation = {
             mode: mode.val() === 'curve' ? 'curve' : 'steps',
             points: editor.raw(),
-            maxPrice: Number(String($("#aes-input-invPricing-max-price").val() ?? "").trim() || NaN),
-            minPrice: Number(String($("#aes-input-invPricing-min-price").val() ?? "").trim() || NaN),
+            maxPrice: Number(String(fields.find('input[id="aes-input-invPricing-max-price"]').val() ?? "").trim() || NaN),
+            minPrice: Number(String(fields.find('input[id="aes-input-invPricing-min-price"]').val() ?? "").trim() || NaN),
             steps: newSteps
         }
-        $("#aes-table-invPricing tbody tr").each(function() {
+        table.find("tbody tr").each(function() {
             newSteps.push({
                 max: Number(String($(this).find("input:eq(2)").val() ?? "").trim() || NaN),
                 min: Number(String($(this).find("input:eq(1)").val() ?? "").trim() || NaN),

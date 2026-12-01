@@ -26,9 +26,9 @@ async function refreshCompetitorSummary(success = false) {
     });
 }
 
-const ENTERPRISE_OVERVIEW_SCRIPT_ENABLED = AES.runContentScript("content_enterpriseOverview", function() {
+AES.runContentScript("content_enterpriseOverview", function() {
     AES.waitForElement(function() {
-        return $(".nav-tabs .active").length && AES.getEnterpriseHeading() && AES.getNavbarAirline().displayName;
+        return $(".nav-tabs .active").length && AES.getEnterpriseHeading() && AES.getNavbarAirline().displayName && AES.hasCurrentAirlineContext(true);
     }, initializeEnterpriseOverview, {
         scriptName: "content_enterpriseOverview",
         errorMessage: "Enterprise overview insertion target enterprise heading was not found"
@@ -44,18 +44,12 @@ function initializeEnterpriseOverview() {
     let legacyKey = AES.getCompetitorMonitoringKey(server, null, airline.id);
     chrome.storage.local.get([key, legacyKey], function(compMonitoringData) {
         AES.tryRun("content_enterpriseOverview", function() {
-            if (!AES.isPageOwner()) return;
+            if (!AES.isContextActive()) return;
             if (chrome.runtime.lastError) throw new Error(chrome.runtime.lastError.message);
             compData = AES.getCompetitorPageData(compMonitoringData[key] || compMonitoringData[legacyKey], server, ownerAirline, airline);
             compBaseline = AES.cloneData(compMonitoringData[key]);
             displayMain();
         });
-    });
-}
-
-if (ENTERPRISE_OVERVIEW_SCRIPT_ENABLED) {
-    AES.whenPageOwnershipLost(function() {
-        $('#aes-panel-airline-competitive-monitoring').remove();
     });
 }
 
@@ -110,7 +104,7 @@ function displayMain() {
 
     //Add display
     let mainDiv = $('<div id="aes-panel-airline-competitive-monitoring"></div>').append($('<h3></h3>').text(AESI18n.t('Competitor Monitoring')), panel, divComp);
-    AES.markOwnedElements(mainDiv);
+    AES.setElementLanguage(mainDiv);
     let insertionTarget = $(AES.getEnterpriseHeading() || []);
     if (!insertionTarget.length) {
         throw new Error(AESI18n.t("Enterprise overview insertion target enterprise heading was not found"));
@@ -395,7 +389,7 @@ function getCompetitorHistoryDates(history: Record<string, unknown>): string[] {
 function saveCompetitorRecord(onSuccess: () => void, onFailure: (error: Error) => void) {
     void AES.patchRecord(compData.key, compBaseline, compData).then(value => {
         if (AES.isRecord(value)) {Object.assign(compData,value);compBaseline=AES.cloneData(compData);}
-        if (AES.isPageOwner()) AES.tryRun('content_enterpriseOverview', onSuccess);
+        if (AES.isContextActive()) AES.tryRun('content_enterpriseOverview', onSuccess);
     }, onFailure);
 }
 

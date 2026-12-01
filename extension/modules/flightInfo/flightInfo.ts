@@ -11,12 +11,14 @@ class FlightInfo {
      */
     async init() {
         if (this.#isPrivateFlight() && this.#isCorrectTabOpen()) {
+            const href = location.href;
+            const current = () => AES.isContextActive() && location.href === href && this.#isPrivateFlight() && !!this.#isCorrectTabOpen();
             const key = AES.getServerName() + 'flightInfo' + this.#getFlightId();
             const before = (await chrome.storage.local.get(key))[key];
-            if (!AES.isPageOwner()) return;
+            if (!current()) return;
             this.#data = this.#collectFlightData();
-            await this.#saveData(before);
-            this.#render();
+            await this.#saveData(before, current);
+            if (current()) this.#render();
         }
     }
 
@@ -62,7 +64,7 @@ class FlightInfo {
      * Saves the flight data to local storage
      * @returns {Promise<void>}
      */
-    async #saveData(before: unknown) {
+    async #saveData(before: unknown, current: () => boolean) {
         const data = this.#data;
         if (!data) return;
         const key = `${data.server}${data.type}${data.flightId}`;
@@ -75,8 +77,7 @@ class FlightInfo {
             console.error(e);
             return;
         }
-        const href = location.href;
-        await AES.closeSavedTab('flightInfo',() => AES.isPageOwner() && location.href === href && !!this.#isCorrectTabOpen())
+        await AES.closeSavedTab('flightInfo', current)
             .catch(error => AES.reportContentScriptError('flightInfo.close',error));
     }
 
@@ -87,7 +88,7 @@ class FlightInfo {
         const panel = this.#createPanel();
         const heading = this.#createHeading();
         const container = this.#createContainer(heading, panel);
-        AES.markOwnedElements(container);
+        AES.setElementLanguage(container);
 
         const anchor = AES.getPageContainer()?.querySelector('h1');
 
@@ -222,31 +223,15 @@ class FlightInfo {
         return tfoot;
     }
 
-    destroy() {
-        AES.removeOwnedElements();
-    }
 }
 
-// Initialize the FlightInfo class when the DOM is fully loaded
-//document.addEventListener('DOMContentLoaded', async () => {
-//    const flightInfo = new FlightInfo();
-//    await flightInfo.init();
-//});
-
-// Because this AS-Site not fires the DOMContentLoaded event, we need to force the run!
 AES.runContentScript("module:flight-info", function() {
     AES.waitForElement(function() {
-        return document.getElementById('privInf') &&
-            document.querySelector('#flight-page > ul > li.active');
+        return !!document.getElementById('privInf') &&
+            !!document.querySelector('#flight-page > ul > li:first-child.active') &&
+            !!document.querySelector('.cm') && AES.hasServerTime();
     }, function() {
-        const flightInfo = new FlightInfo();
-        const initResult = flightInfo.init();
-        AES.whenPageOwnershipLost(function() {
-            if (flightInfo && typeof flightInfo.destroy === 'function') {
-                flightInfo.destroy();
-            }
-        });
-        return initResult;
+        return new FlightInfo().init();
     }, {
         scriptName: "module:flight-info"
     });

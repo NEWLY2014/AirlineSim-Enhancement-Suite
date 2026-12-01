@@ -7,9 +7,34 @@ const {coordinator, sender} = (require('./coordinator.cts') as import('./coordin
 const snapshot = <T,>(value: T): T => value === undefined ? value : JSON.parse(JSON.stringify(value));
 const source = (file: string) => readFileSync(join(__dirname, '../../build/extension', file), 'utf8');
 
+// jsdom tears down window.document before it delivers the final mutations.
+// A real destroyed document cannot run its observers after the page is gone.
+function documentTeardown(w: import('./fixtures.cts').TestWindow) {
+    const active = new Set<MutationObserver>();
+    const NativeObserver = w.MutationObserver;
+    w.MutationObserver = class extends NativeObserver {
+        observe(target: Node, options?: MutationObserverInit) {
+            super.observe(target, options);
+            active.add(this);
+        }
+        disconnect() {
+            super.disconnect();
+            active.delete(this);
+        }
+    };
+    const close = w.close.bind(w);
+    return () => {
+        w.dispatchEvent(new w.PageTransitionEvent('pagehide'));
+        for (const observer of active) observer.disconnect();
+        if (w.chrome?.runtime) delete w.chrome.runtime.id;
+        close();
+    };
+}
+
 function browser(t: Cleanup, { html = '', path = '/app/info/ors', data = {}, helpers = true }: {html?: string; path?: string; data?: FixtureData; helpers?: boolean} = {}) {
     const dom = new JSDOM(html, { url: `https://paine.airlinesim.aero${path}`, runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window as unknown as import('./fixtures.cts').TestWindow;
+    const dispose = documentTeardown(w);
     w.structuredClone = structuredClone;
     w.HTMLDialogElement.prototype.showModal = function() { this.open = true; };
     w.HTMLDialogElement.prototype.close = function() { this.open = false; this.dispatchEvent(new w.Event("close")); };
@@ -79,10 +104,7 @@ function browser(t: Cleanup, { html = '', path = '/app/info/ors', data = {}, hel
     const load = (file: string) => run(source(file));
     load('js/vendor/jquery-4.0.0.min.js');
     if (helpers) {load('helpers.js');load('modules/read-only.js');}
-    t.after(() => {
-        if (helpers) run('AES._ownershipLostCallbacks.forEach(fn => fn()); AES._pageControlObserver?.disconnect();');
-        w.close();
-    });
+    t.after(dispose);
     return { w, run, load, saved, calls, failures, errors, dispatch, sender:pageSender };
 }
 async function until(check: () => unknown) {
@@ -92,7 +114,7 @@ async function until(check: () => unknown) {
     }
     throw new Error('Expected browser state was not reached');
 }
-const api = { browser, until, snapshot, source };
+const api = { browser, until, snapshot, source, documentTeardown };
 
 export type API = typeof api;
 module.exports = api;

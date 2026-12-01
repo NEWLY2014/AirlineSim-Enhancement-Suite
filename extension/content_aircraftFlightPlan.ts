@@ -23,12 +23,12 @@ let hubSaveRunning = false, hubSaveNeeded = false;
 let renderedPanel: HTMLElement | undefined;
 let jobToken: string | null = null;
 
-function afp_assertPageOwner() {
-    if (!AES.isPageOwner()) throw new FlightPlanCancelled(AESI18n.t('Page ownership lost'));
+function afp_assertContextActive() {
+    if (!AES.isContextActive()) throw new FlightPlanCancelled(AESI18n.t('The page changed.'));
 }
 
 function afp_assertJobAction() {
-    afp_assertPageOwner();
+    afp_assertContextActive();
     activeRun?.controller.signal.throwIfAborted();
     if (activeRun && (activeRun.cancelled || activeRun.job !== aircraftFlightPlanState.job)) {
         throw new FlightPlanCancelled(AESI18n.t('Scheduling stopped'));
@@ -47,27 +47,15 @@ function afp_runAction(action: () => Promise<void>) {
 }
 
 const AIRCRAFT_FLIGHT_PLAN_TEMPLATE_VERSION = 6;
-const AIRCRAFT_FLIGHT_PLAN_SCRIPT_ENABLED = AES.runContentScript("content_aircraftFlightPlan", function() {
+AES.runContentScript("content_aircraftFlightPlan", function() {
     AES.waitForElement(aircraftFlightPlanReadyTarget, function() {
         return aircraftFlightPlanInit();
     }, {
         scriptName: "content_aircraftFlightPlan",
-        keepWaiting: true,
+
         errorMessage: "Flight Plan Assistant insertion target was not found"
     });
 }, {waitForAirlineName:false});
-
-if (AIRCRAFT_FLIGHT_PLAN_SCRIPT_ENABLED) {
-    AES.whenPageOwnershipLost(function() {
-        if (activeRun) { activeRun.cancelled = true; activeRun.controller.abort(new FlightPlanCancelled('Page ownership lost')); }
-        if (aircraftFlightPlanState.hubObserver) {
-            aircraftFlightPlanState.hubObserver.disconnect();
-            aircraftFlightPlanState.hubObserver = null;
-        }
-        $('#aes-aircraft-flight-plan-panel').remove();
-        aircraftFlightPlanState.processingJob = false;
-    });
-}
 
 async function aircraftFlightPlanInit() {
     if (!afp_getAssignPanel().length || !afp_getVisualPlan().length) {
@@ -81,7 +69,7 @@ async function aircraftFlightPlanInit() {
     try {
         await afp_saveFlightPlanHubData();
     } catch (error) {
-        afp_assertPageOwner();
+        afp_assertContextActive();
         afp_notify(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
     }
 
@@ -89,7 +77,7 @@ async function aircraftFlightPlanInit() {
     try {
         result = await AES.readAircraftPageData([afp_getTemplateKey(), afp_getJobKey(), afp_getOffsetDaysKey()]);
     } catch (error) {
-        if (!AES.isPageOwner()) return;
+        if (!AES.isContextActive()) return;
         if (typeof AESStartup !== 'undefined') AESStartup.report('content_aircraftFlightPlan', error, 'storage');
         else AES.reportContentScriptError('content_aircraftFlightPlan', error);
         return;
@@ -107,7 +95,7 @@ async function aircraftFlightPlanInit() {
             try {
                 await afp_storageRemove([afp_getTemplateKey()]);
             } catch (error) {
-                afp_assertPageOwner();
+                afp_assertContextActive();
                 afp_setRuntimeMessage(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
             }
         }
@@ -120,7 +108,7 @@ async function aircraftFlightPlanInit() {
         try {
             await afp_jobMessage('claim');
         } catch (error) {
-            afp_assertPageOwner();
+            afp_assertContextActive();
             afp_setRuntimeMessage(String(error), 'error');
             afp_renderPanel();
             afp_watchFlightPlanHubData();
@@ -133,7 +121,7 @@ async function aircraftFlightPlanInit() {
 }
 
 function aircraftFlightPlanReadyTarget() {
-    return afp_getAssignPanel().length && afp_getVisualPlan().length && AES.hasAircraftPageContext(false);
+    return afp_getAssignPanel().length && afp_getVisualPlan().length && AES.hasCurrentAirlineContext(false);
 }
 
 function afp_getTemplateKey() {
@@ -145,7 +133,7 @@ function afp_getJobKey() {
 }
 
 async function afp_jobMessage(op: 'create' | 'claim' | 'save' | 'clear' | 'check', job?: AESModel.FlightPlanJob) {
-    afp_assertPageOwner();
+    afp_assertContextActive();
     const response = await new Promise<Record<string, unknown>>((resolve, reject) => {
         chrome.runtime.sendMessage({type:'AES_FLIGHT_PLAN_JOB', op, key:afp_getJobKey(), token:jobToken, job}, response => {
             if (chrome.runtime.lastError) { reject(new Error(chrome.runtime.lastError.message)); return; }
@@ -153,7 +141,7 @@ async function afp_jobMessage(op: 'create' | 'claim' | 'save' | 'clear' | 'check
             resolve(response);
         });
     });
-    afp_assertPageOwner();
+    afp_assertContextActive();
     if (typeof response.token === 'string') jobToken = response.token;
 }
 
@@ -243,7 +231,7 @@ async function afp_saveFlightPlanHubData() {
 }
 
 function afp_watchFlightPlanHubData() {
-    if (!AES.isPageOwner()) return;
+    if (!AES.isContextActive()) return;
     let visualPlan = afp_getVisualPlan();
     if (!visualPlan.length || typeof MutationObserver === 'undefined') {
         return;
@@ -254,7 +242,7 @@ function afp_watchFlightPlanHubData() {
     }
     const aircraftPath = location.pathname;
     aircraftFlightPlanState.hubObserver = new MutationObserver(function(mutations) {
-        if (!AES.isPageOwner() || location.pathname !== aircraftPath) return;
+        if (!AES.isContextActive() || location.pathname !== aircraftPath) return;
         const currentPlan = afp_getVisualPlan();
         if (!currentPlan.length) return;
         if (!renderedPanel?.isConnected && afp_getAssignPanel().length) afp_renderPanel();
@@ -266,12 +254,12 @@ function afp_watchFlightPlanHubData() {
         void (async () => {
             try {
                 // Serialize writes and fold changes during a save into the next snapshot.
-                while (hubSaveNeeded && AES.isPageOwner()) {
+                while (hubSaveNeeded && AES.isContextActive()) {
                     hubSaveNeeded = false;
                     await afp_saveFlightPlanHubData();
                 }
             } catch(error) {
-                if (AES.isPageOwner()) AES.reportContentScriptError('content_aircraftFlightPlan',error);
+                if (AES.isContextActive()) AES.reportContentScriptError('content_aircraftFlightPlan',error);
             } finally {hubSaveRunning = false;}
         })();
     });
@@ -283,25 +271,25 @@ function afp_watchFlightPlanHubData() {
 
 function afp_storageGet(keys: string[]) {
     return new Promise<Record<string, unknown>>(function(resolve, reject) {
-        afp_assertPageOwner();
+        afp_assertContextActive();
         chrome.storage.local.get(keys, function(result) {
             if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-            if (!AES.isPageOwner()) return reject(new FlightPlanCancelled(AESI18n.t('Page ownership lost')));
+            if (!AES.isContextActive()) return reject(new FlightPlanCancelled(AESI18n.t('The page changed.')));
             resolve(result || {});
         });
     });
 }
 
 async function afp_storageSet(values: Record<string, unknown>) {
-    afp_assertPageOwner();
+    afp_assertContextActive();
     await AESPersistence.set(values);
-    afp_assertPageOwner();
+    afp_assertContextActive();
 }
 
 async function afp_storageRemove(keys: string[]) {
-    afp_assertPageOwner();
+    afp_assertContextActive();
     await AESPersistence.remove(keys);
-    afp_assertPageOwner();
+    afp_assertContextActive();
 }
 
 function afp_normalizeOffsetDays(value: unknown) {
@@ -319,13 +307,12 @@ async function afp_saveOffsetDays(offsetDays: number) {
 }
 
 function afp_notify(message: string, type?: AESModel.NotificationType) {
-    if (AES.isPageOwner() && aircraftFlightPlanState.notifications) {
+    if (aircraftFlightPlanState.notifications) {
         aircraftFlightPlanState.notifications.add(message, { type: type || 'success' });
     }
 }
 
 function afp_setRuntimeMessage(message: string, type?: AESModel.NotificationType) {
-    if (!AES.isPageOwner()) return;
     aircraftFlightPlanState.runtimeMessage = message || '';
     aircraftFlightPlanState.runtimeType = type || 'warning';
     $('#aes-aircraft-flight-plan-runtime')
@@ -421,7 +408,6 @@ function afp_getJobSummary() {
 }
 
 function afp_renderPanel() {
-    if (!AES.isPageOwner()) return;
     $('#aes-aircraft-flight-plan-panel').remove();
     if (aircraftFlightPlanState.offsetDays < 1 || aircraftFlightPlanState.offsetDays > 6) {
         aircraftFlightPlanState.offsetDays = 1;
@@ -517,7 +503,7 @@ function afp_renderPanel() {
 
     let transferHeading = afp_getTransferHeading();
     renderedPanel = panel[0];
-    AES.markOwnedElements(panel);
+    AES.setElementLanguage(panel);
     if (transferHeading.length) {
         transferHeading.before(panel);
     } else {
@@ -1697,7 +1683,7 @@ async function afp_processJob() {
 
 async function afp_resumePendingJob() {
     let job = aircraftFlightPlanState.job;
-    if (!AES.isPageOwner() || !job || aircraftFlightPlanState.processingJob) {
+    if (!AES.isContextActive() || !job || aircraftFlightPlanState.processingJob) {
         return;
     }
 

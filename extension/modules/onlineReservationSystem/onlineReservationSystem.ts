@@ -12,7 +12,7 @@ class OnlineReservationSystem {
         this.#addNumberToRating();
         this.#addDifferenceColumn();
         this.#setupNavigationPersistence();
-        AES.markOwnedElements(document.querySelectorAll('.ors-result .aes-text-left, .ors-result .aes-ors-difference'));
+        AES.setElementLanguage(document.querySelectorAll('.ors-result .aes-text-left, .ors-result .aes-ors-difference'));
     }
 
     /**
@@ -186,8 +186,5 @@ AES.runContentScript("module:online-reservation-system", function() {
         return new OnlineReservationSystem().init();
     }, {
         scriptName: "module:online-reservation-system"
-    });
-    AES.whenPageOwnershipLost(function() {
-        AES.removeOwnedElements();
     });
 }, { ready: false });

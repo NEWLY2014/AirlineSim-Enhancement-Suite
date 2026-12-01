@@ -52,5 +52,6 @@
   "Notifications": "Internal notification class name field, not rendered in the interface.",
   "h2, #inventory-table, #inventory-grouped-table, .pricing, .exception, .stacktrace, .error-page": "CSS selector identifying native inventory content; never displayed to users.",
   "(prefers-reduced-motion: reduce)": "CSS media query passed to matchMedia; never displayed to users.",
-  "AES is not defined": "Raw JavaScript diagnostic identifier, copied for support; the visible explanation is localized."
+  "AES is not defined": "Raw JavaScript diagnostic identifier, copied for support; the visible explanation is localized.",
+  "Extension context invalidated": "Runtime status in the copied diagnostic report. The reload prompt uses the localized startup catalog."
 }

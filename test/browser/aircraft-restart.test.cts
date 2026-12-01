@@ -57,7 +57,7 @@ test('fleet profit, flight extraction and planner survive a Chromium restart wit
                 for (const path of [flights, fleet, plan]) {
                     await page.goto(host + path);
                     if (late) {
-                        await page.locator('#aes-page-control').waitFor({state: 'attached'});
+                        await page.locator('#aes-about-dialog').waitFor({state: 'attached'});
                         await page.evaluate(async markup => {
                             await new Promise(resolve => setTimeout(resolve, 150));
                             document.body.insertAdjacentHTML('afterbegin', markup);

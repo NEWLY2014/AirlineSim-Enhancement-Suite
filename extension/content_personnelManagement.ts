@@ -14,33 +14,33 @@ interface SalaryChange {
 }
 // An interrupted batch can leave the displayed salary out of date.
 const submittedSalaryForms = new WeakSet<HTMLFormElement>();
-const PERSONNEL_MANAGEMENT_SCRIPT_ENABLED = AES.runContentScript("content_personnelManagement", function() {
-    chrome.storage.local.get(['settings'], function(result) {
-        AES.tryRun("content_personnelManagement", function() {
+AES.runContentScript("content_personnelManagement", function() {
+    AES.waitForElement(() => getPersonnelManagementHeading().length && AES.hasCurrentAirlineContext(true), function() {
+        chrome.storage.local.get(['settings'], function(result) {
+            if (!AES.isContextActive()) return;
+            if (chrome.runtime.lastError) {
+                AES.reportContentScriptError('content_personnelManagement', new Error(chrome.runtime.lastError.message));
+                return;
+            }
             server = AES.getServerName();
-            airline = AES.getAirline();
+            airline = AES.getCurrentAirline();
             settings = AES.isRecord(result.settings) ? result.settings : {};
-            ensurePersonnelManagementSettings(settings);
+            if (isPersonnelSettings(settings.personnelManagement)) {
+                AES.tryRun('content_personnelManagement', displayPersonnelManagement);
+                return;
+            }
             AES.updateSettings(function(currentSettings) {
                 ensurePersonnelManagementSettings(currentSettings);
             }, function(updatedSettings) {
                 settings = updatedSettings;
-                AES.waitForElement(getPersonnelManagementHeading, function() {
-                    displayPersonnelManagement();
-                }, {
-                    scriptName: "content_personnelManagement",
-                    errorMessage: "Personnel management insertion target h1 was not found"
-                });
+                displayPersonnelManagement();
             });
         });
+    }, {
+        scriptName: "content_personnelManagement",
+        errorMessage: "Personnel management insertion target h1 was not found"
     });
 });
-
-if (PERSONNEL_MANAGEMENT_SCRIPT_ENABLED) {
-    AES.whenPageOwnershipLost(function() {
-        $('#aes-personnel-management-root').remove();
-    });
-}
 
 function displayPersonnelManagement() {
     let input = $('<input type="text" id="aes-input-personnelManagement-value" class="form-control number aes-personnel-management-value" inputmode="numeric">').val(ensurePersonnelManagementSettings(settings).value);
@@ -71,7 +71,7 @@ function displayPersonnelManagement() {
     //Final
     let mainDiv = getPersonnelManagementHeading();
     let root = $('<div id="aes-personnel-management-root"></div>').append(AESI18n.html('<h3>AES Personnel Management</h3>'), panel);
-    AES.markOwnedElements(root);
+    AES.setElementLanguage(root);
     if (!mainDiv.length) {
         throw new Error(AESI18n.t("Personnel management insertion target h1 was not found"));
     }
@@ -557,14 +557,14 @@ function finishSalaryUpdate(changes: SalaryChange[], options: AESModel.SalaryUpd
                 salaryStatus(AESI18n.t('All salaries are already at the target level.'), 'good');
             }
             const stored = await chrome.storage.local.get(key);
-            if (!AES.isPageOwner()) return;
+            if (!AES.isContextActive()) return;
             const today = AES.getServerDate();
             const previous = AES.isRecord(stored[key]) ? stored[key] : {};
             const data: Record<string,unknown> = {...previous, server, airline, type:'personnelManagement', date:today.date,time:today.time};
             // Retire journals from versions that verified and resumed salary writes.
             delete data.pending;
             await AES.patchRecord(key, stored[key], data);
-            if (!AES.isPageOwner()) return;
+            if (!AES.isContextActive()) return;
             updatePersonnelLastUpdate(data);
 
             setPersonnelManagementBusy(options.actionButton,false);

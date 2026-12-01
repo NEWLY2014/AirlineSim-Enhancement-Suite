@@ -45,6 +45,7 @@ writeFileSync(join(output, 'modules/i18n-data.js'), 'const AES_I18N_CATALOG = ' 
 
 // Bundle pure page dependencies without introducing additional global load ordering.
 const pageModules = {
+    'modules/i18n.js': ['modules/game-page.js'],
     'helpers.js': ['modules/storage-client.js', 'modules/i18n-data.js', 'modules/i18n.js'],
     'options.js': ['modules/storage-client.js', 'modules/i18n-data.js', 'modules/i18n.js'],
     'popup.js': ['modules/storage-client.js', 'modules/i18n-data.js', 'modules/i18n.js'],

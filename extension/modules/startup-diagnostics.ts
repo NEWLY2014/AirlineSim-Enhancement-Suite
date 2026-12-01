@@ -11,17 +11,22 @@ namespace AESStartup {
     type Kind = keyof typeof messages;
     // Bundled separately so a parse failure in helpers cannot disable this UI.
 
-    let shown = false;
+    let shown: Kind | undefined;
+    let banner: HTMLElement | undefined;
     let waitingModule: string | undefined;
     export function targetReady(module: string) {
         if (waitingModule !== module) return;
-        document.getElementById('aes-startup-error')?.remove();
+        banner?.remove();
         waitingModule = undefined;
-        shown = false;
+        shown = undefined;
     }
     let version = 'unknown';
     let prefix = '';
-    try { const m=chrome.runtime.getManifest();version=m.version_name || m.version;prefix=chrome.runtime.getURL(''); } catch { /* Keep diagnostics usable after invalidation. */ }
+    try {
+        const manifest = chrome.runtime.getManifest();
+        version = manifest.version_name || manifest.version;
+        prefix = chrome.runtime.getURL('');
+    } catch { /* Keep diagnostics usable after invalidation. */ }
     function language() {
         try { if(typeof AESI18n !== 'undefined')return AESI18n.locale(); } catch { /* Independent fallback. */ }
         const tag=(document.documentElement.lang || 'en').toLowerCase();
@@ -30,7 +35,19 @@ namespace AESStartup {
     function translate(text:string) {return AES_STARTUP_CATALOG[language()]?.[text] || text;}
     function available() {try{return typeof AES !== 'undefined';}catch{return false;}}
     function storageAvailable() {try{return !!chrome.storage?.local;}catch{return false;}}
+    function runtimeDisconnected() {
+        // This synchronous manifest read needs no service worker. Chromium can
+        // remove the API or leave an object that throws after an extension update.
+        try { return !globalThis.chrome?.runtime?.getManifest(); } catch { return true; }
+    }
     function sanitize(text:string) {
+        // LevelDB errors can contain the OS account name and the full browser profile path.
+        const backend = text.match(/\b(IO error|Corruption):/i);
+        if (backend && /(?:\b[a-z]:[\\/]|(?:^|[\s"'(])(?:\/[^/]|\\\\))/i.test(text)) {
+            const file = text.match(/[/\\](LOCK|CURRENT|MANIFEST-\d+|\d+\.(?:ldb|sst|log))\b/i)?.[1];
+            const reason = text.match(/\b(?:access (?:is )?denied|permission denied|not an sstable(?: \(footer too short\))?)/i)?.[0];
+            return [backend[1] + ':', file ? '[profile]/' + file : '[profile]', reason].filter(Boolean).join(' ');
+        }
         return text.replace(/https?:\/\/[^\s"'<>]+/g,raw=>{
             try{const url=new URL(raw);return url.origin+url.pathname;}catch{return '[URL]';}
         }).slice(0,1500);
@@ -39,20 +56,30 @@ namespace AESStartup {
         const text=error instanceof Error?error.message:String(error);
         if(/extension context invalidated/i.test(text))return 'updated';
         if(/(?:AES|AESI18n|\$|jQuery) is not defined|Cannot access '(?:AES|AESI18n)' before initialization/.test(text))return 'shared';
-        if(/chrome\.storage\.local is unavailable/i.test(text))return 'storage';
+        const extensionStorage = /\bchrome\.storage\.local\b/i.test(text);
+        if (extensionStorage && /unavailable|quota|corruption|IO error/i.test(text)) return 'storage';
+        if (/^(?:IO error|Corruption):.*[/\\]Local Extension Settings[/\\]/i.test(text) ||
+            /^Corruption: not an sstable\b/i.test(text) ||
+            /^IO error:.*[/\\]LOCK\b.*(?:access (?:is )?denied|permission denied)\b/i.test(text)) return 'storage';
         if(/insertion target .*not found|Current airline header did not finish loading/i.test(text))return 'target';
     }
     export function report(module:string,error:unknown,kind:Kind='init') {
-        if(shown)return;
-        shown=true;
+        if(shown === 'updated')return;
+        if (runtimeDisconnected()) kind = 'updated';
+        if (shown) {
+            if (kind !== 'updated') return;
+            banner?.remove();
+        }
+        shown=kind;
         waitingModule = kind === 'target' ? module : undefined;
         const details=JSON.stringify({version,browser:navigator.userAgent,page:location.origin+location.pathname,
             module:sanitize(module),code:'AES_STARTUP_'+kind.toUpperCase(),
             error:sanitize(error instanceof Error?error.message:String(error)),
             sharedComponentsAvailable:available(),storageInterfaceAvailable:storageAvailable()},null,2);
         const render=()=>{
-            if(document.getElementById('aes-startup-error'))return;
+            if(shown !== kind || document.getElementById('aes-startup-error'))return;
             const root=document.createElement('section');root.id='aes-startup-error';root.lang=language();root.setAttribute('role','alert');
+            banner = root;
             root.style.cssText='padding:12px;margin:8px;border:1px solid #a94442;background:#f2dede;color:#702b29;font:14px/1.5 system-ui;overflow-wrap:anywhere;';
             const message=document.createElement('div');message.textContent=translate(messages[kind]);root.append(message);
             const button=(label:string,action:()=>void)=>{const b=document.createElement('button');b.type='button';b.textContent=translate(label);b.style.cssText='margin:8px 8px 0 0;font:inherit;';b.addEventListener('click',action);root.append(b);return b;};
@@ -76,15 +103,31 @@ namespace AESStartup {
         if(!available())report('helpers',new Error('AES is not defined'),'shared');
         else if(!storageAvailable())report('storage',new Error('chrome.storage.local is unavailable'),'storage');
     }
+    function checkConnection() {
+        if (shown !== 'updated' && runtimeDisconnected()) report('runtime',new Error('Extension context invalidated'),'updated');
+    }
+    window.addEventListener('pageshow',checkConnection);
+    window.addEventListener('focus',checkConnection);
+    document.addEventListener('visibilitychange',() => {
+        if (document.visibilityState === 'visible') checkConnection();
+    });
+    function reportUncaught(file: string, error: unknown) {
+        const sharedFile = file === 'helpers.js' || file.startsWith('js/vendor/jquery-');
+        const kind = classify(error) || (sharedFile && (!available() || error instanceof SyntaxError) ? 'shared' : 'init');
+        if (!shown && kind === 'init' && !runtimeDisconnected() && available() && typeof AES.writeLog === 'function') {
+            // Retain the first uncaught AES error in the existing local log even when no UI has mounted.
+            try { AES.writeLog('error', file, sanitize(error instanceof Error ? error.message : String(error))); }
+            catch { /* The independent banner also works with partially loaded helpers. */ }
+        }
+        report(file, error, kind);
+    }
     window.addEventListener('error',event=>{
         if(!prefix || !event.filename.startsWith(prefix))return;
-        const file=event.filename.slice(prefix.length);
-        const shared=file==='helpers.js' || file.startsWith('js/vendor/jquery-');
-        report(file,event.error || event.message,shared?'shared':classify(event.error || event.message) || 'init');
+        reportUncaught(event.filename.slice(prefix.length), event.error || event.message);
     });
     window.addEventListener('unhandledrejection',event=>{
         const error=event.reason;
         if(!prefix || !(error instanceof Error) || !error.stack?.includes(prefix))return;
-        report('runtime',error,classify(error) || 'init');
+        reportUncaught('runtime',error);
     });
 }

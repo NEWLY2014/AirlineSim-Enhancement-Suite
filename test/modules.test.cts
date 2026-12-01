@@ -37,8 +37,6 @@ test('release footer finds explicit elements and plain version text without dupl
         assert.ok(p.w.document.querySelector<HTMLElement>('#aes-footer-version'));
         p.run('addReleaseNotesFooterLink()');
         assert.equal(p.w.document.querySelectorAll<HTMLElement>('#aes-footer-version').length, 1);
-        p.run('AES._ownershipLostCallbacks.forEach(fn => fn())');
-        assert.equal(p.w.document.querySelector<HTMLElement>('#aes-footer-version'), null);
     }
 });
 
@@ -58,8 +56,6 @@ test('ORS keeps rating numbers, differences and maximum across navigation', t =>
     assert.deepEqual(Array.from(p.w.document.querySelectorAll<HTMLElement>('.totals .aes-ors-difference'), el => el.textContent), ['10', '25']);
     p.w.document.querySelector<HTMLElement>('.navigation a')!.click();
     assert.equal(p.w.localStorage.getItem('tmp_ors_maxRating'), '90');
-    p.run('AES._ownershipLostCallbacks.forEach(fn => fn())');
-    assert.equal(p.w.document.querySelectorAll<HTMLElement>('.aes-ors-difference, .aes-text-left').length, 0);
 });
 
 const flightHtml = frontend + `<div class="bootstrap container-fluid"><h1>Flight</h1><div id="privInf"></div>
@@ -79,6 +75,18 @@ test('flight info saves financial columns under the existing key and renders the
             ...Object.fromEntries(['CM3','CM4','CM5'].map(key=>[key,{Y:0,C:0,F:0,PAX:0,Cargo:0,Total:0}])) } });
     assert.equal(p.w.document.querySelectorAll<HTMLTableRowElement>('.aes-table tbody tr').length, 5);
     assert.equal(p.errors.length, 0);
+});
+
+test('private flight information starts when the financial tab becomes active',async t=>{
+    const html=flightHtml.replace('<li class="active">Overview</li>','<li>Overview</li><li class="active">Other tab</li>');
+    const p=browser(t,{html,path:'/action/info/flight?id=42'});
+    p.load('modules/notification.js');p.load('modules/notifications.js');p.load('modules/flightInfo/flightInfo.js');
+    const tabs=p.w.document.querySelectorAll('#flight-page li');
+    assert.equal(Object.hasOwn(p.saved,'paineflightInfo42'),false);
+    tabs[1].classList.remove('active');tabs[0].classList.add('active');
+    await until(()=>p.w.document.querySelector('.aes-table'));
+    assert.equal(p.saved.paineflightInfo42.money.CM2.Total,-250);
+    assert.equal(p.errors.length,0);
 });
 
 const inventoryHtml = `<div class="col-md-10"><div><div class="as-panel"></div><div class="as-panel">
@@ -107,15 +115,16 @@ test('inventory validation retains selection rules and reports missing controls'
     assert.ok(result.errors.some((message: string|string[]) => message.includes('layout might have changed')));
 });
 
-test('release dialog drops keyboard handlers when page ownership is lost', t => {
+test('dismissed release dialog removes its keyboard handlers', async t => {
     const p = browser(t, { html: frontend });
     p.load('modules/release-notes.js');
     assert.ok(p.w.document.querySelector<HTMLElement>('#aes-release-notes-dialog'));
-    p.run('AES._ownershipLostCallbacks.forEach(fn => fn())');
+    p.w.document.querySelector<HTMLButtonElement>('.aes-release-notes-close')!.click();
+    await until(() => !p.w.document.getElementById('aes-release-notes-dialog'));
     const writes = p.calls.length;
     p.w.document.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'Escape' }));
     assert.equal(p.calls.length, writes);
-    assert.equal(p.saved.aesReleaseNotesSeenVersion, undefined);
+    assert.equal(p.saved.aesReleaseNotesSeenVersion, '0.8.13');
     assert.equal(p.w.document.querySelector<HTMLElement>('#aes-release-notes-dialog'), null);
 });
 

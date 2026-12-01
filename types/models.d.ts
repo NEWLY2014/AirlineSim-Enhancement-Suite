@@ -55,11 +55,20 @@ declare namespace AESModel {
     type WaitResult = Element | ArrayLike<Element> | boolean | string | number | null | undefined;
     type WaitTarget = string | string[] | (() => WaitResult);
     type Initializer = () => void | Promise<void>;
+    interface StartupStatus {
+        version: string;
+        readyState: DocumentReadyState;
+        sharedComponentsAvailable: boolean;
+        storageInterfaceAvailable: boolean;
+        preferenceReadStatus?: 'pending' | 'ready' | 'timeout' | 'error';
+        menuMounted: boolean;
+        serverErrorDocument: boolean;
+        failureCode: string | null;
+    }
     interface WaitOptions {
         scriptName?: string;
         debounce?: number;
         timeout?: number;
-        keepWaiting?: boolean;
         root?: Node;
         onTimeout?: Initializer;
         errorMessage?: string;

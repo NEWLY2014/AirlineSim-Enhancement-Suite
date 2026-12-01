@@ -10,17 +10,17 @@ var fltmngFilterActive = false;
 let fltmngTableObserver: MutationObserver | null = null;
 let extracting = false;
 const fleetFilterValues: Record<string, string> = {};
-const FLEET_MANAGEMENT_SCRIPT_ENABLED = AES.runContentScript("content_fleetManagement", function() {
+AES.runContentScript("content_fleetManagement", function() {
     AES.waitForElement(() => $('.as-page-fleet-management h1').first(), function() {
         fltmng_mountExtractionControls();
         AES.waitForElement(fltmng_getFleetManagementReadyTarget, initializeFleetManagement, {
             scriptName: 'content_fleetManagement',
-            keepWaiting: true,
+
             errorMessage: 'Fleet table not found. Wait for the aircraft list to load, then retry.'
         });
     }, {
         scriptName: "content_fleetManagement",
-        keepWaiting: true,
+
         onTimeout: function() {
             if (fltmng_fleetManagementPageOpen()) {
                 throw new Error(AESI18n.t("Fleet management insertion target .as-page-fleet-management > h1 was not found"));
@@ -31,7 +31,7 @@ const FLEET_MANAGEMENT_SCRIPT_ENABLED = AES.runContentScript("content_fleetManag
 
 function initializeFleetManagement() {
     try {
-        if (extracting || !AES.isPageOwner()) return;
+        if (extracting || !AES.isContextActive()) return;
         if (!fltmng_getFleetManagementReadyTarget()) {
             fltmng_extractionFailed(new Error(AESI18n.t('Fleet table not found. Wait for the aircraft list to load, then retry.')));
             return;
@@ -62,7 +62,7 @@ function initializeFleetManagement() {
 function fltmng_mountExtractionControls() {
     if ($('#aes-fleet-management-root').length) return;
     const root=$('<section id="aes-fleet-management-root" class="as-panel" aria-labelledby="aes-fleet-title"></section>').append(fltmng_extractionControls());
-    AES.markOwnedElements(root);
+    AES.setElementLanguage(root);
     $('.as-page-fleet-management h1').first().after(root);
 }
 
@@ -90,17 +90,6 @@ function fltmng_getTable() {
     return identified.length ? identified.first() : $('.as-page-fleet-management .col-md-9 .as-panel table').first();
 }
 
-if (FLEET_MANAGEMENT_SCRIPT_ENABLED) {
-    AES.whenPageOwnershipLost(function() {
-        if (fltmngTableObserver) {
-            fltmngTableObserver.disconnect();
-            fltmngTableObserver = null;
-        }
-        $('[data-aes-owner="' + chrome.runtime.id + '"][data-aes-version="' + AES.getVersion() + '"]').remove();
-        $('.aes-fleet-extra-header, .aes-fleet-extra-cell').remove();
-    });
-}
-
 function fltmng_fleetManagementPageOpen() {
     let a = $('.as-page-fleet-management');
     if (a.length) {
@@ -111,7 +100,7 @@ function fltmng_fleetManagementPageOpen() {
 }
 
 function fltmng_getFleetManagementReadyTarget() {
-    return $('.as-page-fleet-management h1').length && fltmng_getTable().find('tbody tr').length && AES.hasAircraftPageContext(true);
+    return $('.as-page-fleet-management h1').length && fltmng_getTable().find('tbody tr').length && AES.hasCurrentAirlineContext(true);
 }
 
 function fltmng_getData() {
@@ -346,7 +335,7 @@ function fltmng_getStorageData(sameRows: () => boolean) {
         fltmng_updateAircraftFleetStorageData(AES.readFleetRecord(result[aircraftFleetKey]));
         fltmng_saveData(sameRows);
     }).catch(error => {
-        if (AES.isPageOwner()) fltmng_extractionFailed(error);
+        if (AES.isContextActive()) fltmng_extractionFailed(error);
     });
 }
 
@@ -459,11 +448,11 @@ function fltmng_saveData(sameRows: () => boolean) {
         const updated = AES.readFleetRecord(value);
         if (updated) {aircraftFleetStorageData=updated;fleetBaseline=AES.cloneData(updated);}
         extracting = false;
-        if (!AES.isPageOwner()) return;
+        if (!AES.isContextActive()) return;
         if (sameRows()) fltmng_display();
         else initializeFleetManagement();
     }).catch(error => {
-        if (!AES.isPageOwner()) return;
+        if (!AES.isContextActive()) return;
         fltmng_displayAircraftProfit();
         fltmng_extractionFailed(error);
     });
@@ -486,7 +475,7 @@ function fltmng_display() {
         $('<span class="aes-fleet-saved-count"></span>').text(fltmng_displaySavedAircrafts()),help);
     const filters=fltmng_buildFilterPanel().prop('open',filtersOpen);
     let div = $('<section id="aes-fleet-management-root" class="as-panel" aria-labelledby="aes-fleet-title"></section>').append(controls,metadata,filters);
-    AES.markOwnedElements(div);
+    AES.setElementLanguage(div);
     let insertionTarget = $('.as-page-fleet-management h1').first();
     if (!insertionTarget.length) {
         throw new Error(AESI18n.t("Fleet management insertion target .as-page-fleet-management > h1 was not found"));
@@ -551,7 +540,7 @@ function fltmng_displayAircraftProfit() {
             );
         }
     });
-    AES.markOwnedElements($('.aes-fleet-extra-header, .aes-fleet-extra-cell', table));
+    AES.setElementLanguage($('.aes-fleet-extra-header, .aes-fleet-extra-cell', table));
 }
 
 function fltmng_syncTableRows(table: JQuery) {
@@ -780,7 +769,7 @@ function fltmng_bindNativeSelectionLinks() {
 
         link.dataset.aesFleetSelectionBound = '1';
         link.addEventListener('click', function(event) {
-            if (!AES.isPageOwner() || !fltmngFilterActive) {
+            if (!AES.isContextActive() || !fltmngFilterActive) {
                 return;
             }
 

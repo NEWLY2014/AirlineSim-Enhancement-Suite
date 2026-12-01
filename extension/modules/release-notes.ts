@@ -1004,12 +1004,11 @@ class ReleaseNotesDialog {
         this.#pageIndicator.className = "aes-release-notes-page-indicator"
         this.#container = this.#createContainer()
         document.body.append(this.#container)
-        AES.markOwnedElements([this.#container])
+        AES.setElementLanguage([this.#container])
         document.body.classList.add("modal-open")
         this.#bindEvents()
         this.#renderPage()
         this.#container.showModal()
-        AES.whenPageOwnershipLost(() => this.destroy())
     }
 
     #createContainer() {
@@ -1218,6 +1217,10 @@ function maybeShowReleaseNotes() {
     }
 
     chrome.storage.local.get([AES_RELEASE_NOTES_STORAGE_KEY], function(result) {
+        if (chrome.runtime.lastError) {
+            AES.reportContentScriptError('module:release-notes', new Error(chrome.runtime.lastError.message));
+            return
+        }
         if (result[AES_RELEASE_NOTES_STORAGE_KEY] === version) {
             return
         }
@@ -1227,7 +1230,7 @@ function maybeShowReleaseNotes() {
 }
 
 function showReleaseNotesDialog(version: string) {
-    if (!AES.isPageOwner()) {
+    if (!AES.isContextActive()) {
         return
     }
     if (document.getElementById("aes-release-notes-dialog")) {
@@ -1238,7 +1241,7 @@ function showReleaseNotesDialog(version: string) {
 }
 
 function addReleaseNotesFooterLink() {
-    if (!AES.isPageOwner()) {
+    if (!AES.isContextActive()) {
         return false
     }
 
@@ -1264,7 +1267,7 @@ function addReleaseNotesFooterLink() {
         wrapper = createFooterVersionLink(version, notes, gameVersionAnchor.wrapperTag)
     }
 
-    AES.markOwnedElements(wrapper)
+    AES.setElementLanguage(wrapper)
 
     return placeFooterVersionLink(wrapper, gameVersionAnchor)
 }
@@ -1449,14 +1452,9 @@ function watchReleaseNotesFooterLink() {
         }
     })
     observer.observe(document.body, { childList: true, subtree: true })
-    AES.whenPageOwnershipLost(() => observer.disconnect())
 }
 
 AES.runContentScript("module:release-notes", function() {
     watchReleaseNotesFooterLink()
     maybeShowReleaseNotes()
-    AES.whenPageOwnershipLost(function() {
-        AES.removeOwnedElements()
-        document.body.classList.remove("modal-open")
-    })
 }, { ready: false });

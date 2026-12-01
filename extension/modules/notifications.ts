@@ -10,10 +10,9 @@ class Notifications {
             region.className='aes-announcement'
             region.setAttribute('role',kind)
             region.setAttribute('aria-atomic','true')
-            AES.markOwnedElements(region)
+            AES.setElementLanguage(region)
             document.body.append(region)
             this.regions.set(kind,region)
-            AES.whenPageOwnershipLost(()=>region?.remove())
         }
         const target=region
         const revision=String(Number(target.dataset.revision || 0)+1)
@@ -21,9 +20,9 @@ class Notifications {
         target.textContent=''
         // Announce after the empty live region has been registered; collapse bursts.
         queueMicrotask(async()=>{
-            if (!target.isConnected || !AES.isPageOwner()) return
+            if (!target.isConnected) return
             await AES.yieldToPage()
-            if (target.isConnected && AES.isPageOwner() && target.dataset.revision===revision) target.textContent=AESI18n.t(message)
+            if (target.isConnected && target.dataset.revision===revision) target.textContent=AESI18n.t(message)
         })
     }
 

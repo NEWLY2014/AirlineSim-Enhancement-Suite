@@ -210,7 +210,7 @@ test('failed aircraft reads preserve the previous summary and failed HUB writes 
     assert.match(q.w.document.querySelector<HTMLElement>('.feedbackPanel')!.textContent,/could not be read or saved/);
 });
 
-test('pending storage reads stop after page ownership is lost in both modules', async t => {
+test('pending storage reads stop after the extension is disconnected in both modules', async t => {
     for (const [p, file, key] of [[fleet(t,aircraftRow(123,'AA-123')),'content_fleetManagement.js',fleetKey], [flights(t,rows),'content_aircraftFlights.js','paineaircraftFlights123']] as const) {
         let pending!: (...args: import("./support/fixtures.cts").VMValue[]) => void;
         const originalGet = p.w.chrome.storage.local.get;
@@ -218,7 +218,7 @@ test('pending storage reads stop after page ownership is lost in both modules', 
         p.load(file);
         await until(() => pending);
         assert.equal(p.saved[key],undefined);
-        p.run('AES.isPageOwner = () => false');
+        delete p.w.chrome.runtime.id;
         pending();
         assert.equal(p.saved[key],undefined);
         assert.equal(p.w.document.querySelector<HTMLElement>('#aes-fleet-management-root select, .aes-aircraft-flights-block'),null);

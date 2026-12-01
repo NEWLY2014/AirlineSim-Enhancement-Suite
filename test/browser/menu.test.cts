@@ -15,7 +15,7 @@ test('collapsed legacy navigation opens AES on click and keeps it open when the 
         </style><nav class="as-navbar-main"><button class="navbar-toggle">Toggle navigation</button>
         <ul class="navbar-nav"><li>Management</li></ul></nav><button id="outside">Outside</button>`);
     await page.evaluate(()=>{
-        window.AES={runContentScript:(_name: VMValue,fn: (...args: VMValue[]) => VMValue)=>fn(),isPageOwner:()=>true,markOwnedElements:()=>{},whenPageOwnershipLost:()=>{}};
+        window.AES={runContentScript:(_name: VMValue,fn: (...args: VMValue[]) => VMValue)=>fn(),isContextActive:()=>true,setElementLanguage:()=>{}};
         window.AESI18n={t:(s: VMValue)=>s};Object.assign(window,{chrome:{runtime:{getManifest:()=>({version_name:'test'})}}});
     });
     await page.addStyleTag({path:resolve('extension/css/content.css')});

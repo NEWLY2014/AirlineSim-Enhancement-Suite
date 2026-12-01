@@ -6,43 +6,39 @@ var compData: AESModel.CompetitorRecord | undefined;
 let storedCompetitor: unknown;
 var server: string;
 var airline: AESModel.Airline;
-var ownerAirline: AESModel.Airline;
 var date: { date: string; time: string };
 let extracting = false;
-const FLIGHT_SCHEDULE_SCRIPT_ENABLED = AES.runContentScript("content_flightSchedule", function() {
-    server = AES.getServerName();
-    airline = AES.getAirline();
-    ownerAirline = AES.getCurrentAirline();
-    date = AES.getServerDate();
-    chrome.storage.local.get(['settings'], function(result) {
-        if (!AES.isPageOwner()) return;
-        if (chrome.runtime.lastError) {
-            AES.reportContentScriptError("content_flightSchedule", new Error(chrome.runtime.lastError.message));
-            return;
-        }
-        AES.waitForElement(function() {
-            return $('.flight-schedule').length ? $('.flight-schedule') : $(AESRead.emptyScheduleNotice(document) || []);
-        }, function() {
-            initializeFlightSchedule(result);
-        }, {
-            scriptName: "content_flightSchedule",
-            errorMessage: "Flight schedule insertion target .flight-schedule was not found"
+// Enterprise tabs share the same pathname; Wicket can add query parameters on either side of tab.
+if (new URL(location.href).searchParams.get('tab') !== '3') return;
+AES.runContentScript("content_flightSchedule", function() {
+    AES.waitForElement(function() {
+        const target = document.querySelector('.flight-schedule') || AESRead.emptyScheduleNotice(document);
+        return target && AES.hasServerTime();
+    }, function() {
+        server = AES.getServerName();
+        airline = AES.getAirline();
+        date = AES.getServerDate();
+        chrome.storage.local.get(['settings'], function(result) {
+            if (!AES.isContextActive()) return;
+            if (chrome.runtime.lastError) {
+                AES.reportContentScriptError("content_flightSchedule", new Error(chrome.runtime.lastError.message));
+                return;
+            }
+            AES.tryRun("content_flightSchedule", () => initializeFlightSchedule(result));
         });
+    }, {
+        scriptName: "content_flightSchedule",
+        errorMessage: "Flight schedule insertion target .flight-schedule was not found"
     });
 });
 
-if (FLIGHT_SCHEDULE_SCRIPT_ENABLED) {
-    AES.whenPageOwnershipLost(function() {
-        $('#aes-schedule-heading, #aes-panel-schedule').remove();
-    });
-}
 //FUNCTIONS
 function initializeFlightSchedule(result: Record<string, unknown>) {
     settings = AES.isRecord(result.settings) ? result.settings : {};
     let label = $('<h3 id="aes-schedule-heading"></h3>').text(AESI18n.t('AES Schedule'));
     let btn = $(AESI18n.html('<button class="btn btn-default" id="aes-extractSchedule-btn"></button>')).text(AESI18n.t('Extract Schedule'));
     let panel = $('<div id="aes-panel-schedule" class="as-panel"></div>').append(btn);
-    AES.markOwnedElements([label[0], panel[0]]);
+    AES.setElementLanguage([label[0], panel[0]]);
     //Main DIv
     const target = document.querySelector('.flight-schedule') || AESRead.emptyScheduleNotice(document)?.parentElement;
     if (!target) {
@@ -66,32 +62,32 @@ function initializeFlightSchedule(result: Record<string, unknown>) {
             btn.click();
         });
     } else {
-        //Check if automation via competitor monitoring
-        let key = AES.getCompetitorMonitoringKey(server, ownerAirline.id, airline.id);
-        let legacyKey = AES.getCompetitorMonitoringKey(server, null, airline.id);
-        chrome.storage.local.get([key, legacyKey], function(compMonitoringData) {
-            if (!AES.isPageOwner()) return;
-            if (chrome.runtime.lastError) {
-                AES.reportContentScriptError("content_flightSchedule", new Error(chrome.runtime.lastError.message));
-                return;
-            }
-            storedCompetitor = AES.cloneData(compMonitoringData[key]);
-            compData = AES.getCompetitorPageData(compMonitoringData[key] || compMonitoringData[legacyKey], server, ownerAirline, airline);
-            if (compData) {
-                if (AES.isEnabledSetting(compData.autoExtract)) {
-                    compData.key = key;
-                    compData.ownerId = ownerAirline.id;
-                    compData.ownerAirline = ownerAirline;
-                    btn.click();
-                }
-            }
-        });
-
+        // Manual schedule extraction works on public enterprise pages too.
+        // Owner-scoped competitor automation can start once a controlled airline is known.
+        AES.waitForElement(() => AES.hasCurrentAirlineContext(false), () => checkCompetitorAutomation(btn),
+            {scriptName: "content_flightSchedule", timeout: 0});
     }
 }
 
+function checkCompetitorAutomation(btn: JQuery) {
+    if (!btn[0].isConnected) return;
+    const ownerAirline = AES.getCurrentAirline();
+    const key = AES.getCompetitorMonitoringKey(server, ownerAirline.id, airline.id);
+    const legacyKey = AES.getCompetitorMonitoringKey(server, null, airline.id);
+    chrome.storage.local.get([key, legacyKey], function(compMonitoringData) {
+        if (!AES.isContextActive() || !btn[0].isConnected) return;
+        if (chrome.runtime.lastError) {
+            AES.reportContentScriptError("content_flightSchedule", new Error(chrome.runtime.lastError.message));
+            return;
+        }
+        storedCompetitor = AES.cloneData(compMonitoringData[key]);
+        compData = AES.getCompetitorPageData(compMonitoringData[key] || compMonitoringData[legacyKey], server, ownerAirline, airline);
+        if (AES.isEnabledSetting(compData.autoExtract)) btn.click();
+    });
+}
+
 async function extractSchedule() {
-    if (extracting || !AES.isPageOwner()) return;
+    if (extracting || !AES.isContextActive()) return;
     extracting = true;
     // Update UI
     $('#aes-schedule-status').remove();
@@ -119,25 +115,29 @@ async function extractSchedule() {
     }
     const yieldToPage = async () => {
         await AES.yieldToPage();
-        if (!AES.isPageOwner()) throw new Error(AESI18n.t("Page ownership lost."));
+        if (!AES.isContextActive()) throw new Error(AESI18n.t("The page changed."));
         if (scheduleChanged) throw new Error(AESI18n.t("Schedule changed during extraction. Please try again."));
     };
     try {
         await yieldToPage();
         const schedule = await AESRead.parseSchedule(document, message => span.text(message), () => {
             if (scheduleChanged) throw new Error(AESI18n.t("Schedule changed during extraction. Please try again."));
-            return AES.isPageOwner();
+            return AES.isContextActive();
         });
         span.text(AESI18n.t("Saving {0} routes...", {"0": schedule.length.toLocaleString()}));
         await yieldToPage();
         await AESRead.save({type:'AES_SAVE_SCHEDULE',airline,
-            snapshot:{date:date.date,updateTime:date.time,schedule}}, () => AES.isPageOwner());
-        if (!AES.isPageOwner()) return;
+            snapshot:{date:date.date,updateTime:date.time,schedule}}, () => AES.isContextActive());
+        if (!AES.isContextActive()) return;
         const competitor = compData;
         const automatedCompetitorSave = AES.isEnabledSetting(competitor?.autoExtract);
         if (competitor && AES.isEnabledSetting(competitor.autoExtract)) {
-            await AES.patchRecord(competitor.key, storedCompetitor, {...competitor, autoExtract:0});
-            if (!AES.isPageOwner()) return;
+            // The overview can migrate this same legacy record while the schedule is being parsed.
+            const baseline = storedCompetitor ?? (await chrome.storage.local.get(competitor.key))[competitor.key];
+            if (!AES.isContextActive()) return;
+            const current = AES.isRecord(baseline) ? baseline : competitor;
+            await AES.patchRecord(competitor.key, baseline, {...current, autoExtract:0});
+            if (!AES.isContextActive()) return;
             competitor.autoExtract = 0;
         }
         span.removeClass().addClass('good').text(AESI18n.t('Schedule extracted!'));
@@ -146,7 +146,7 @@ async function extractSchedule() {
             void AES.queuePage('./' + airline.id + '?tab=0', 'navigate').catch(error => AES.reportContentScriptError('page_queue', error));
         }
     } catch (error) {
-        if (AES.isPageOwner()) fail(error instanceof Error ? error.message : String(error));
+        if (AES.isContextActive()) fail(error instanceof Error ? error.message : String(error));
     } finally {
         observer.disconnect();
         extracting = false;

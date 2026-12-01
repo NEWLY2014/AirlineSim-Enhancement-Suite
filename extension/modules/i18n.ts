@@ -18,9 +18,12 @@ namespace AESI18n {
     let language=gameLanguage() || 'en';
     let followedLanguage=language;
     export let preference='auto';
-    let ready=false;
+    type PreferenceReadStatus='pending' | 'ready' | 'timeout' | 'error';
+    let readStatus:PreferenceReadStatus='pending';
+    export declare const preferenceReadStatus:PreferenceReadStatus;
+    Object.defineProperty(AESI18n,'preferenceReadStatus',{get:()=>readStatus});
     const waiting:Array<()=>void>=[];
-    export function whenReady(callback:()=>void){if(ready)callback();else waiting.push(callback);}
+    export function whenReady(callback:()=>void){if(readStatus==='pending')waiting.push(callback);else callback();}
     export function locale(){return language;}
     export function t(source:string,values:Record<string,unknown>={},targetLanguage=language):string {
         const key=source.trim().replace(/\s+/g,' ');
@@ -73,17 +76,42 @@ namespace AESI18n {
         });
         return label;
     }
-    const finish=(stored:Record<string,unknown>={})=>{
-        preference=stored.aesLanguage==='auto' ? 'auto' : normalize(stored.aesLanguage) || 'auto';
-        const detected=gameLanguage();
-        followedLanguage=detected || normalize(stored.aesGameLanguage) || 'en';
+    let readDeadline:number | undefined;
+    const finish=(status:Exclude<PreferenceReadStatus,'pending'>,stored?:Record<string,unknown>)=>{
+        if(readStatus!=='pending')return;
+        window.clearTimeout(readDeadline);
+        preference=normalize(stored?.aesLanguage) || 'auto';
+        const detected=AESGamePage.isErrorDocument(document) ? undefined : gameLanguage();
+        followedLanguage=detected || normalize(stored?.aesGameLanguage) || 'en';
         language=preference==='auto' ? followedLanguage : preference;
         if(location.protocol==='chrome-extension:')document.documentElement.lang=language;
-        ready=true;waiting.splice(0).forEach(callback=>callback());
-        if(location.protocol==='https:' && detected && stored.aesGameLanguage!==detected && /\.airlinesim\.aero$/.test(location.hostname)){
+        readStatus=status;
+        for(const callback of waiting.splice(0)){
+            try {callback();} catch(error) {
+                // Surface the original error without skipping the remaining features.
+                queueMicrotask(()=>{throw error;});
+            }
+        }
+        if(stored && location.protocol==='https:' && detected && stored.aesGameLanguage!==detected && /\.airlinesim\.aero$/.test(location.hostname)){
             void AESPersistence.set({aesGameLanguage:detected}).catch(()=>{});
         }
     };
-    if(typeof chrome!=='undefined' && chrome.storage?.local?.get)chrome.storage.local.get(['aesLanguage','aesGameLanguage'],data=>{const failed=chrome.runtime.lastError;finish(failed ? {} : data);});
-    else finish();
+    try {
+        if(typeof chrome!=='undefined' && chrome.storage?.local?.get) {
+            // Every feature waits for the language. A stalled preference read must
+            // not strand the whole page or switch the UI language after it renders.
+            readDeadline=window.setTimeout(()=>{
+                console.warn('[AES] Timed out reading the language preference.');
+                finish('timeout');
+            },3000);
+            chrome.storage.local.get(['aesLanguage','aesGameLanguage'],data=>{
+                const error=chrome.runtime.lastError;
+                if(error)console.warn('[AES] Unable to read the language preference.',error.message);
+                finish(error ? 'error' : 'ready',error ? undefined : data);
+            });
+        } else finish('error');
+    } catch(error) {
+        console.warn('[AES] Unable to read the language preference.',error);
+        finish('error');
+    }
 }

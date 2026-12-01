@@ -13,6 +13,7 @@ const overview = `<div class="bootstrap container-fluid"><h1>Enterprises</h1><di
 function page(html: string, path = '/app/info/enterprises/12685?tab=0') {
     const dom = new JSDOM(html, { url: `https://paine.airlinesim.aero${path}`, runScripts: 'outside-only', pretendToBeVisual: true });
     const w = dom.window as unknown as import('./support/fixtures.cts').TestWindow;
+    const close = (require('./support/browser.cts') as import('./support/browser.cts').API).documentTeardown(w);
     const saved: Record<string, VMValue> = {settings:{invPricing:{recommendation:{Y:{steps:[],minPrice:50,maxPrice:200}}}}};
     Object.defineProperty(w.navigator, 'userAgent', {value:'Chrome/152.0'});
     const evaluate = (code: string) => runInContext(code, dom.getInternalVMContext());
@@ -26,7 +27,7 @@ function page(html: string, path = '/app/info/enterprises/12685?tab=0') {
     evaluate(source('js/vendor/jquery-4.0.0.min.js'));
     evaluate(source('helpers.js') + '\nwindow.TestAES = AES; window.AES = AES;');
     evaluate(source('modules/read-only.js'));
-    return { dom, w, aes: w.TestAES, saved, load: (file: string) => evaluate(source(file)), close: () => { w.TestAES._ownershipLostCallbacks.forEach((fn: (...args: VMValue[]) => VMValue) => fn()); w.TestAES._pageControlObserver.disconnect(); w.close(); } };
+    return { dom, w, aes: w.TestAES, saved, load: (file: string) => evaluate(source(file)), close };
 }
 const pause = (ms: number|undefined) => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -150,15 +151,13 @@ test('new header hydration delays content initialization and runs it only once',
     assert.equal(starts, 1);
     p.close();
 });
-test('settings renders once in the single new content container and cleans up ownership', async () => {
+test('settings renders once in the single new content container', async () => {
     const p = page(settings + header + '<div class="bootstrap container-fluid"><h1>Settings</h1></div>', '/app/enterprise/settings');
     p.load('content_settings.js');
     await pause(50);
     assert.deepEqual(Object.keys(p.aes._reportedErrors || {}), []);
     assert.equal(p.w.document.querySelectorAll<HTMLElement>('#aes-settings-root').length, 1);
     assert.ok(p.w.document.querySelector<HTMLElement>('#aes-settings-root')!.textContent.includes('Inventory Pricing'));
-    p.aes._ownershipLostCallbacks.forEach((fn: (...args: VMValue[]) => VMValue) => fn());
-    assert.equal(p.w.document.querySelectorAll<HTMLElement>('#aes-settings-root').length, 0);
     p.close();
 });
 test('competitor panel mounts in the new layout with correct owner data', async () => {
@@ -171,7 +170,7 @@ test('competitor panel mounts in the new layout with correct owner data', async 
     assert.equal(p.aes._competitorPageData.key, 'paine13150_12685competitorMonitoring');
     p.close();
 });
-test('menu works without Bootstrap JS, remounts after React replacement, and cleans up', async () => {
+test('menu works without Bootstrap JS, remounts after React replacement', async () => {
     const p = page(settings + header + overview);
     p.load('modules/aes-menu.js');
     p.load('modules/about-dialog.js');
@@ -194,8 +193,6 @@ test('menu works without Bootstrap JS, remounts after React replacement, and cle
     d.getElementById('header')!.outerHTML = header;
     await pause(250);
     assert.equal(d.querySelectorAll<HTMLElement>('#aes-menu').length, 1);
-    p.aes._ownershipLostCallbacks.forEach((fn: (...args: VMValue[]) => VMValue) => fn());
-    assert.equal(d.querySelectorAll<HTMLElement>('#aes-menu, #aes-about-dialog').length, 0);
     p.close();
 });
 test('menu remains valid inside legacy navbar lists', () => {
@@ -219,6 +216,25 @@ test('menu remains valid inside legacy navbar lists', () => {
     assert.ok(p.w.document.querySelector<HTMLElement>('#aes-menu')!.classList.contains('open'));
     assert.equal(p.w.document.querySelector<HTMLElement>('#aes-menu-items')!.hidden, false);
     p.close();
+});
+test('the portal menu works in the secondary navbar and follows a late main navbar', async t => {
+    const p = page('<nav class="as-navbar-meta"><div id="as-navbar-meta-collapse">' +
+        '<ul class="navbar-nav"><li>Database</li><li>Help</li></ul></div></nav>' +
+        '<nav class="as-navbar-main"></nav>', '/action/portal/index');
+    t.after(p.close);
+    p.load('modules/aes-menu.js');
+    const d = p.w.document;
+    d.querySelector<HTMLElement>('#as-navbar-meta-collapse #aes-menu > a')!.click();
+    assert.equal(d.getElementById('aes-menu-items')!.hidden, false);
+
+    d.querySelector('.as-navbar-main')!.innerHTML = '<ul class="navbar-nav"><li>Fleet</li></ul>';
+    await Promise.resolve();
+    assert.equal(d.querySelectorAll('#aes-menu').length, 1);
+    const button = d.querySelector<HTMLElement>('.as-navbar-main #aes-menu > a')!;
+    button.click();
+    assert.equal(button.getAttribute('aria-expanded'), 'true');
+    d.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'Escape' }));
+    assert.equal(button.getAttribute('aria-expanded'), 'false');
 });
 test('notifications mount within new scoped game styles', () => {
     const p = page('<div class="bootstrap container-fluid"><h1>Test</h1></div>');
@@ -341,14 +357,12 @@ test('DOM readiness runs on mutation even when timer callbacks cannot run',async
     }finally{p.close()}
 });
 
-test('ownership loss notifies every waiter even when earlier callbacks unsubscribe',async()=>{
-    const p=page(settings+header);
-    try {
-        p.aes.waitForElement('.never',()=>{});
-        let stopped=false;p.aes.whenPageOwnershipLost(()=>stopped=true);
-        p.w.document.querySelector<HTMLElement>('#aes-page-control')!.setAttribute('data-owner','another-extension');
-        await Promise.resolve();assert.equal(stopped,true);
-    }finally{p.close()}
+test('an orphaned legacy version marker cannot suppress the only installed AES', t => {
+    const p = page('<meta id="aes-page-control" data-owner="old-install" data-version="99.0.0">' + settings + header);
+    t.after(p.close);
+    p.load('modules/aes-menu.js');
+    assert.equal(p.w.document.querySelectorAll('#aes-menu').length, 1);
+    assert.equal(p.w.document.querySelector('[data-aes-owner]'), null);
 });
 
 test('notification removal follows animation completion without a second timer',async()=>{
@@ -386,8 +400,8 @@ test('owned regions declare AES language without replacing explicit child langua
         p.w.document.documentElement.lang='de';
         runInContext('AESI18n.locale=()=>"ja";',p.dom.getInternalVMContext());
         const root=p.w.document.createElement('div');root.innerHTML='<span lang="en">English release note</span>';
-        p.aes.markOwnedElements(root);assert.equal(root.lang,'ja');assert.equal((root.firstChild as HTMLElement).lang,'en');
-        p.aes.markOwnedElements(root.firstChild);assert.equal((root.firstChild as HTMLElement).lang,'en');
+        p.aes.setElementLanguage(root);assert.equal(root.lang,'ja');assert.equal((root.firstChild as HTMLElement).lang,'en');
+        p.aes.setElementLanguage(root.firstChild);assert.equal((root.firstChild as HTMLElement).lang,'en');
         assert.equal(p.w.document.documentElement.lang,'de');
         p.load('modules/notification.js');p.load('modules/notifications.js');
         runInContext('new Notifications().add("Saved",{duration:0});',p.dom.getInternalVMContext());
@@ -421,7 +435,7 @@ test('a slow native target can recover after its startup warning, exactly once',
     const p = page(settings + header);
     t.after(() => p.close());
     let warnings = 0, starts = 0;
-    p.aes.waitForElement('#slow', () => starts++, {timeout:10, keepWaiting:true, onTimeout:() => warnings++});
+    p.aes.waitForElement('#slow', () => starts++, {timeout:10, onTimeout:() => warnings++});
     await pause(25);
     assert.equal(warnings, 1);
     p.w.document.body.insertAdjacentHTML('beforeend','<main id="slow"></main>');

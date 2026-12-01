@@ -5,7 +5,6 @@ class AboutDialog {
     #modalContent
     #closeButton
     #body
-    #onShow
 
     constructor() {
         this.#closeButton = this.#createCloseButton()
@@ -19,12 +18,11 @@ class AboutDialog {
         this.#container.append(this.#modalDialog)
         this.#target = this.#setTarget()
         this.#target.append(this.#container)
-        AES.markOwnedElements(this.#container)
+        AES.setElementLanguage(this.#container)
 
-        this.#onShow = () => {
+        document.addEventListener('aes:show-about', () => {
             if (!this.#container.open) this.#container.showModal();
-        };
-        document.addEventListener('aes:show-about', this.#onShow);
+        });
         this.#closeButton.addEventListener('click', () => this.#container.close());
         this.#container.addEventListener('click', event => {
             if (event.target === this.#container) this.#container.close();
@@ -99,19 +97,8 @@ class AboutDialog {
         return target
     }
 
-    destroy() {
-        document.removeEventListener("aes:show-about", this.#onShow);
-        if (this.#container) {
-            this.#container.remove()
-        }
-    }
 }
 
 AES.runContentScript("module:about-dialog", function() {
-    const aboutDialog = new AboutDialog()
-    AES.whenPageOwnershipLost(function() {
-        if (aboutDialog && typeof aboutDialog.destroy === "function") {
-            aboutDialog.destroy()
-        }
-    })
+    new AboutDialog()
 }, { ready: false });

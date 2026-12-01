@@ -25,7 +25,7 @@ class AESRead {
     static context() {
         const href = location.href;
         const owner = String(AES.getCurrentAirline().id || '');
-        return () => AES.isPageOwner() && location.href === href && !!owner && String(AES.getCurrentAirline().id || '') === owner;
+        return () => AES.isContextActive() && location.href === href && !!owner && String(AES.getCurrentAirline().id || '') === owner;
     }
     static frontend(doc: Document): AESModel.FrontendSettings {
         for (const script of doc.querySelectorAll('script')) {

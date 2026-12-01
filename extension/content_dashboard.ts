@@ -11,7 +11,7 @@ const dashboardRecordBaselines = new Map<string, unknown>();
 const dashboardStorage = {
     get(keys: string | string[] | Record<string, unknown> | null, callback: (items: Record<string, unknown>) => void) {
         const revision = dashboardRevision;
-        if (!AES.isPageOwner()) return;
+        if (!AES.isContextActive()) return;
         nativeDashboardStorage.get(keys, result => {
             if (!dashboardCallbackSucceeded(revision)) return;
             Object.entries(result).forEach(([key,value]) => dashboardRecordBaselines.set(key,AES.cloneData(value)));
@@ -20,7 +20,7 @@ const dashboardStorage = {
     },
     set(values: Record<string, unknown>, callback: () => void) {
         const revision = dashboardRevision;
-        if (!AES.isPageOwner()) return;
+        if (!AES.isContextActive()) return;
         void Promise.all(Object.entries(values).map(async ([key,value]) => {
             if (/(competitorMonitoring(?:Index)?|aircraftFleet)$/.test(key)) {
                 const saved=await AES.patchRecord(key,dashboardRecordBaselines.get(key),value);
@@ -32,7 +32,7 @@ const dashboardStorage = {
     },
     remove(keys: string[], callback: () => void) {
         const revision = dashboardRevision;
-        if (!AES.isPageOwner()) return;
+        if (!AES.isContextActive()) return;
         nativeDashboardStorage.remove(keys, () => {
             if (dashboardCallbackSucceeded(revision)) AES.tryRun('content_dashboard', callback);
         });
@@ -44,42 +44,55 @@ function dashboardCallbackSucceeded(revision?: number) {
         AES.reportContentScriptError('content_dashboard', new Error(error.message));
         return false;
     }
-    return AES.isPageOwner() && (revision === undefined || revision === dashboardRevision);
+    return AES.isContextActive() && (revision === undefined || revision === dashboardRevision);
 }
-const DASHBOARD_SCRIPT_ENABLED = AES.runContentScript("content_dashboard", function() {
+AES.runContentScript("content_dashboard", function() {
     if (!nativeDashboardStorage) {
         throw new Error(AESI18n.t("chrome.storage.local is unavailable"));
     }
-    AES.waitForElement("#enterprise-dashboard", function() {
-        initializeDashboard();
-    }, {
-        scriptName: "content_dashboard",
-        errorMessage: "Dashboard insertion target #enterprise-dashboard was not found"
-    });
+    waitForDashboard();
 });
 
-if (DASHBOARD_SCRIPT_ENABLED) {
-    AES.whenPageOwnershipLost(function() {
-        dashboardRevision++;
-        clearTimeout(routeManagementFilterTimer);
-        $("#aes-dashboard-root").remove();
+function waitForDashboard() {
+    AES.waitForElement(function() {
+        if (!document.getElementById('enterprise-dashboard') || !AES.hasServerTime()) return false;
+        const current = AES.getCurrentAirline();
+        // Only legacy dashboards identify the controlled airline through a facts table.
+        if (!current.id && !document.querySelector('.as-panel.facts table')) return false;
+        const resolved = current.id ? current : AES.getAirline(false);
+        if (!resolved?.id) return false;
+        airline = resolved;
+        return true;
+    }, initializeDashboard, {
+        scriptName: "content_dashboard",
+        errorMessage: "Dashboard insertion target #enterprise-dashboard was not found"
     });
 }
 
 function initializeDashboard() {
+    const target = document.getElementById('enterprise-dashboard');
     todayDate = AES.getServerDate();
-    let currentAirline = AES.getCurrentAirline();
-    airline = currentAirline && currentAirline.id ? currentAirline : AES.getAirline();
     server = AES.getServerName();
     dashboardStorage.get(['settings'], function(result) {
         AES.tryRun("content_dashboard", function() {
+            if (!target?.isConnected) { waitForDashboard(); return; }
             settings = readDashboardSettings(result.settings);
             let settingsInitialized = ensureDashboardSettings();
             let filterScopeChanged = normalizeDashboardFilterScope();
 
             const initializedSettings = settings;
             displayDashboard();
-            AES.markOwnedElements($("#aes-dashboard-root").attr("lang", AESI18n.locale()))
+            const panel = document.getElementById('aes-dashboard-root')!;
+            AES.setElementLanguage(panel);
+            const observer = new MutationObserver(() => {
+                if (panel.isConnected) return;
+                observer.disconnect();
+                if (!AES.isContextActive()) return;
+                dashboardRevision++;
+                window.clearTimeout(routeManagementFilterTimer);
+                waitForDashboard();
+            });
+            observer.observe(document.documentElement, { childList: true, subtree: true });
             dashboardHandle();
             $("#aes-select-dashboard-main").change(function() {
                 dashboardHandle();
@@ -958,7 +971,6 @@ function buildGeneratedDashboardColumns(tableOptionsRule: AESModel.DashboardGene
 
 //Route Management Dashboard
 function displayRouteManagement() {
-    if (!AES.isPageOwner()) return;
     dashboardRevision++;
     if (ensureRouteManagementSettings()) {
         updateDashboardSettings(function(currentSettings) {
@@ -1121,13 +1133,13 @@ function queueDashboardPages(urls: string[], button?: HTMLElement) {
             let opened = 0;
             for (const url of urls) {
                 progress.text(AESI18n.t(" Waiting to open {0}/{1}...", {"0": (opened + 1), "1": urls.length}));
-                await AES.queuePage(url, 'open', () => AES.isPageOwner() && revision === dashboardRevision);
+                await AES.queuePage(url, 'open', () => AES.isContextActive() && revision === dashboardRevision);
                 opened++;
             }
             progress.text(AESI18n.t(" Opened {0} pages.", {"0": opened}));
         } catch (error) {
             progress.text(AESI18n.t(' Page opening stopped.'));
-            if (AES.isPageOwner()) AES.reportContentScriptError('page_queue', error);
+            if (AES.isContextActive()) AES.reportContentScriptError('page_queue', error);
         }
         finally { if (button instanceof HTMLButtonElement) button.disabled = false; }
     })();
@@ -1618,7 +1630,6 @@ function displayIndexChange(index: number) {
 }
 //Display General
 function displayGeneral() {
-    if (!AES.isPageOwner()) return;
     dashboardRevision++;
     let mainDiv = $("#aes-div-dashboard");
     mainDiv.empty();
@@ -1646,7 +1657,6 @@ function displayGeneral() {
 
 //Display Competitor Monitoring
 function displayCompetitorMonitoring() {
-    if (!AES.isPageOwner()) return;
     dashboardRevision++;
     //Div
     let div = $('<div id="aes-div-dashboard-competitorMonitoring" class="as-panel"></div>').append(AESI18n.html('<p class="warning">Loading competitor monitoring data...</p>'));
@@ -2539,7 +2549,6 @@ function getDelta(newNr: unknown, oldNr: unknown) {
 };
 //Display Aircraft aircraftProfitability
 function displayAircraftProfitability() {
-    if (!AES.isPageOwner()) return;
     dashboardRevision++;
     if (!settings.aircraftProfitability) {
         settings.aircraftProfitability = {filter: [], hideColumn: []};
@@ -3019,7 +3028,7 @@ function generalUpdateScheduleAction(td3: JQuery) {
     let savedTimer: number | undefined;
     const status = $('<span role="status"></span>');
     btn.on('click', async function() {
-        if (btn.prop('disabled') || !AES.isPageOwner()) return;
+        if (btn.prop('disabled') || !AES.isContextActive()) return;
         const revision = dashboardRevision, context = AESRead.context();
         const current = () => context() && revision === dashboardRevision;
         window.clearTimeout(savedTimer);
@@ -3127,7 +3136,7 @@ function readDashboardSettings(raw: unknown): AESModel.DashboardSettings {
     };
 }
 function updateDashboardSettings(mutator: (settings: AESModel.DashboardSettings) => void, callback?: (settings: AESModel.DashboardSettings) => void) {
-    if (!AES.isPageOwner()) return;
+    if (!AES.isContextActive()) return;
     const revision = dashboardRevision;
     AES.updateSettings(current => {
         const typed = readDashboardSettings(current);

@@ -40,7 +40,7 @@ class AESMenu {
         this.#menu.addEventListener('click', () => this.#setOpen(false));
         document.addEventListener('click', this.#onOutsideClick);
         document.addEventListener('keydown', this.#onKeydown);
-        AES.markOwnedElements(this.#container)
+        AES.setElementLanguage(this.#container)
     }
 
     /**
@@ -244,24 +244,32 @@ class AESMenu {
 AES.runContentScript("module:aes-menu", function() {
     let aesMenu: AESMenu | null = null
     const observer = new MutationObserver(function() {
-        if (AES.isPageOwner()) ensureAESMenu()
+        ensureAESMenu()
     })
 
-    function getInsertionTarget() {
+    function getMainTarget() {
         return document.querySelector("#as-navbar-main-collapse .navbar-nav > li:nth-child(5)") ||
             document.querySelector("#as-navbar-main-collapse .navbar-nav > li:last-child") ||
             document.querySelector(".as-navbar-main .navbar-nav > li:nth-child(5)") ||
             document.querySelector(".as-navbar-main .navbar-nav > li:last-child") ||
-            document.querySelector('#header [role="menubar"]')
+            document.querySelector('#header [role="menubar"]') ||
+            ((location.pathname === '/ui' || location.pathname.startsWith('/ui/'))
+                ? document.querySelector('#root button[aria-haspopup="menu"] ~ [role="menubar"]')
+                : null)
     }
 
     function ensureAESMenu() {
-        if (document.getElementById("aes-menu")) {
+        const existing = document.getElementById("aes-menu")
+        if (existing && !existing.closest("#as-navbar-meta-collapse")) {
             return true
         }
 
-        const target = getInsertionTarget()
-        if (!target) {
+        // The legacy portal can render only its top navigation. Prefer the
+        // game menu again if the main navigation is hydrated later.
+        const main = getMainTarget()
+        if (!main && existing) return true
+        const target = main || document.querySelector("#as-navbar-meta-collapse .navbar-nav > li:last-child")
+        if (!target || !AES.isContextActive()) {
             return false
         }
 
@@ -274,11 +282,5 @@ AES.runContentScript("module:aes-menu", function() {
 
     ensureAESMenu()
     observer.observe(document.documentElement, { childList: true, subtree: true })
-
-    AES.whenPageOwnershipLost(function() {
-        observer.disconnect()
-        if (aesMenu && typeof aesMenu.destroy === "function") {
-            aesMenu.destroy()
-        }
-    })
+    window.addEventListener('pagehide', event => { if (!event.persisted) observer.disconnect() })
 }, { ready: false });

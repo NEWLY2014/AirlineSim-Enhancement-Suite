@@ -94,6 +94,76 @@ test('UI initialization waits for the stored language instead of briefly using t
     p.load('modules/storage-client.js');p.load('modules/i18n-data.js');p.load('modules/i18n.js');
     p.run(`window.rendered=false;AESI18n.whenReady(()=>{window.rendered=AESI18n.t('Save')});`);
     assert.equal(p.w.rendered,false);finish!({aesLanguage:'ja'});assert.equal(p.w.rendered,catalogs.ja.Save);
+    assert.equal(p.run('AESI18n.preferenceReadStatus'),'ready');
+});
+
+test('a stalled language read releases the menu and settings once, even if an override arrives later',async t=>{
+    const p=browser(t,{helpers:false,path:'/app/enterprise/settings',html:config('de')+header+
+        '<div class="bootstrap container-fluid"><h1>Settings</h1></div>',data:{aesLanguage:'ja'}});
+    const get=p.w.chrome.storage.local.get;
+    let reply:((data: Record<string,unknown>)=>void) | undefined;
+    p.w.chrome.storage.local.get=(keys,callback)=>{
+        if(Array.isArray(keys) && keys.includes('aesLanguage')){reply=callback;return;}
+        return get(keys,callback);
+    };
+    const setTimeout=p.w.setTimeout;
+    let deadline:(()=>void) | undefined;
+    p.w.setTimeout=callback=>{deadline=callback;return 100000;};
+    p.load('helpers.js');
+    p.w.setTimeout=setTimeout;
+    p.load('modules/aes-menu.js');p.load('content_settings.js');
+    p.run("window.starts=0;AESI18n.whenReady(()=>window.starts++)");
+    assert.equal(p.w.document.getElementById('aes-menu'),null);
+    assert.equal(p.run('AESI18n.preferenceReadStatus'),'pending');
+    assert.ok(deadline);
+    deadline();
+    await until(()=>p.w.document.getElementById('aes-settings-tab'));
+    assert.ok(p.w.document.getElementById('aes-menu'));
+    assert.equal(p.w.document.getElementById('aes-settings-tab')?.textContent,catalogs.de['AES Settings']);
+    assert.ok(reply);
+    reply({aesLanguage:'ja'});
+    assert.equal(p.w.starts,1);
+    assert.equal(p.run('AESI18n.preferenceReadStatus'),'timeout');
+    assert.equal(p.run('AESI18n.locale()'),'de');
+    assert.equal(p.saved.aesLanguage,'ja');
+    assert.equal(p.saved.aesGameLanguage,undefined);
+    p.w.dispatchEvent(new p.w.Event('pagehide'));
+});
+
+test('a throwing language read does not interrupt the bundled helpers or write fallback preferences',t=>{
+    const p=browser(t,{helpers:false,html:config('de')});
+    p.w.chrome.storage.local.get=()=>{throw new Error('Storage backend unavailable');};
+    p.load('helpers.js');
+    p.run("AES.runContentScript('module:test',()=>{window.started=AESI18n.locale();},{ready:false})");
+    assert.equal(p.w.started,'de');
+    assert.equal(p.run('AESI18n.preferenceReadStatus'),'error');
+    assert.equal(p.run('AES.isContextActive()'),true);
+    assert.deepEqual(p.calls,[]);
+});
+
+test('failed preference callbacks and an unavailable storage API report a read error',t=>{
+    for(const missing of [false,true]){
+        const p=browser(t,{helpers:false});
+        if(missing)Reflect.deleteProperty(p.w.chrome,'storage');
+        else p.failures.get='Corruption: not an sstable (footer too short)';
+        p.load('modules/i18n.js');
+        assert.equal(p.run('AESI18n.preferenceReadStatus'),'error');
+        assert.equal(p.run("Reflect.set(AESI18n,'preferenceReadStatus','ready')"),false);
+        assert.deepEqual(p.calls,[]);
+    }
+});
+
+test('one failing language-ready caller does not discard other queued features',t=>{
+    const p=browser(t,{helpers:false});
+    let reply:((data: Record<string,unknown>)=>void) | undefined;
+    p.w.chrome.storage.local.get=(_,callback)=>{reply=callback;};
+    let report:(()=>void) | undefined;
+    p.w.queueMicrotask=(callback:()=>void)=>{report=callback;};
+    p.load('modules/i18n.js');
+    p.run("AESI18n.whenReady(()=>{throw new Error('feature failed')});AESI18n.whenReady(()=>{window.started=true;});");
+    assert.ok(reply);reply({});
+    assert.equal(p.w.started,true);
+    assert.ok(report);assert.throws(report,/feature failed/);
 });
 
 for(const locale of Object.keys(catalogs))test(`${locale}: backend errors translate at presentation and preserve diagnostic details`,t=>{

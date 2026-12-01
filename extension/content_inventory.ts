@@ -13,10 +13,10 @@ const inventoryNativeSelector = 'h2, #inventory-table, #inventory-grouped-table,
 function inventoryMutationsRelevant(changes: MutationRecord[]) {
     return changes.some(change => {
         const target = change.target instanceof Element ? change.target : change.target.parentElement;
-        if (target?.closest('[data-aes-owner], [id^="aes-"]')) return false;
+        if (target?.closest('[id^="aes-"]')) return false;
         if (target?.closest(inventoryNativeSelector)) return true;
         return [...change.addedNodes,...change.removedNodes].some(node => node instanceof Element &&
-            !node.matches('[data-aes-owner], [id^="aes-"]') &&
+            !node.matches('[id^="aes-"]') &&
             (node.matches(inventoryNativeSelector) || !!node.querySelector(inventoryNativeSelector)));
     });
 }
@@ -42,44 +42,17 @@ function closeInventoryTab(revision: number) {
 const watchedPriceForms = new WeakSet<HTMLFormElement>();
 const inventoryNodeIds = new WeakMap<Node, number>();
 let inventoryNextNodeId = 0;
-const INVENTORY_SCRIPT_ENABLED = AES.runContentScript("content_inventory", function() {
-
-    let inventoryStarted = false;
-    const startInventory = function() {
-        if (inventoryStarted) {
-            return;
-        }
-        inventoryStarted = true;
-        AES.tryRun("content_inventory", async function() {
-            server = AES.getServerName();
-            const currentAirline = AES.getCurrentAirline();
-            airline = currentAirline?.id ? currentAirline : AES.getAirline();
-            settings = await getSettings()
-            watchInventoryLayout()
-            await rerenderInventoryModule(true)
-        })
-    };
-
-    if (document.readyState === "complete") {
-        startInventory();
-    } else {
-        window.addEventListener("load", startInventory, { once: true })
-    }
-}, { ready: false });
-
-if (INVENTORY_SCRIPT_ENABLED) {
-    AES.whenPageOwnershipLost(function() {
-        inventoryRevision++;
-        if (inventoryObserver) {
-            inventoryObserver.disconnect()
-            inventoryObserver = null
-        }
-        cleanupInventoryDisplay()
-    })
-}
+AES.runContentScript("content_inventory", function() {
+    AES.waitForElement(() => isInventoryPageReady() && AES.hasCurrentAirlineContext(true), function() {
+        server = AES.getServerName();
+        airline = AES.getCurrentAirline();
+        watchInventoryLayout();
+        return rerenderInventoryModule(true);
+    }, { scriptName: "content_inventory" });
+});
 
 async function rerenderInventoryModule(force: boolean) {
-    if (!AES.isPageOwner() || inventoryActionPending) return;
+    if (!AES.isContextActive() || inventoryActionPending) return;
     if (!isInventoryPageReady()) {
         cleanupInventoryDisplay()
         inventoryRenderSignature = ""
@@ -102,12 +75,12 @@ async function rerenderInventoryModule(force: boolean) {
 
     if (!aesmodule.valid) {
         displayValidationError()
-        AES.markOwnedElements($("#aes-h3-validation, #aes-panel-validation"))
+        AES.setElementLanguage($("#aes-h3-validation, #aes-panel-validation"))
         return
     }
     try {
         await displayInventory(revision)
-        AES.markOwnedElements($("#aes-h3-analysis, #aes-div-analysis, #aes-h3-history, #aes-div-invPricing-historicalData"))
+        AES.setElementLanguage($("#aes-h3-analysis, #aes-div-analysis, #aes-h3-history, #aes-div-invPricing-historicalData"))
     } catch (error) {
         if (error && /Unable to read inventory data/.test(String(error instanceof Error ? error.message : error))) {
             return
@@ -117,7 +90,7 @@ async function rerenderInventoryModule(force: boolean) {
 }
 
 function watchInventoryLayout() {
-    if (!AES.isPageOwner() || inventoryObserver) {
+    if (!AES.isContextActive() || inventoryObserver) {
         return
     }
 
@@ -146,7 +119,7 @@ function getInventorySignature() {
 }
 
 function isInventoryCurrent(revision: number) {
-    return AES.isPageOwner() && inventoryRevision === revision && isInventoryPageReady() && getInventorySignature() === inventoryRenderSignature;
+    return AES.isContextActive() && inventoryRevision === revision && isInventoryPageReady() && getInventorySignature() === inventoryRenderSignature;
 }
 
 function isInventoryPageReady() {
@@ -1301,7 +1274,7 @@ async function runInventoryAction(action: () => Promise<void>, status: JQuery, r
     } finally {
         inventoryActionPending = false;
         if (isInventoryCurrent(revision)) $('#aes-div-analysis button').prop('disabled', false);
-        else if (AES.isPageOwner()) AES.tryRun('content_inventory', () => rerenderInventoryModule(true));
+        else if (AES.isContextActive()) AES.tryRun('content_inventory', () => rerenderInventoryModule(true));
     }
 }
 
@@ -1695,7 +1668,6 @@ function getPricingInventoryKey() {
     let key = server + airline.id + org + dest + 'routeAnalysis';
     return { key: key, server: server, airline: airline, type: "routeAnalysis", origin: org, destination: dest }
 }
-
 
 
 

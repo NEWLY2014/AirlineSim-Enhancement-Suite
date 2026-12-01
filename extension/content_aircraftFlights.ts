@@ -25,16 +25,16 @@ let aircraftFlightExtractionState: AESModel.FlightExtractionState = {
     tone: '',
     total: 0,
 };
-const AIRCRAFT_FLIGHTS_SCRIPT_ENABLED = AES.runContentScript("content_aircraftFlights", function() {
+AES.runContentScript("content_aircraftFlights", function() {
     AES.waitForElement(aircraftFlightsReadyTarget, initializeAircraftFlights, {
         scriptName: "content_aircraftFlights",
-        keepWaiting: true,
+
         errorMessage: "Aircraft flights insertion target was not found"
     });
 }, {waitForAirlineName:false});
 
 async function initializeAircraftFlights() {
-    if (loadingFlights || aircraftFlightExtractionState.running || !AES.isPageOwner()) return;
+    if (loadingFlights || aircraftFlightExtractionState.running || !AES.isContextActive()) return;
     loadingFlights = true;
     try {
         sourceTable = document.querySelector('#aircraft-flight-instances-table');
@@ -43,7 +43,7 @@ async function initializeAircraftFlights() {
         await loadAircraftFlights();
     } finally {
         loadingFlights = false;
-        if (AES.isPageOwner()) refreshReplacedFlightTable();
+        if (AES.isContextActive()) refreshReplacedFlightTable();
     }
 }
 
@@ -70,19 +70,7 @@ function loadAircraftFlights() {
 }
 
 function aircraftFlightsReadyTarget() {
-    return $('#aircraft-flight-instances-table').length && $('h1').length && AES.hasAircraftPageContext(true);
-}
-
-if (AIRCRAFT_FLIGHTS_SCRIPT_ENABLED) {
-    AES.whenPageOwnershipLost(function() {
-        if (aircraftFlightsTableLayoutObserver) {
-            aircraftFlightsTableLayoutObserver.disconnect();
-            aircraftFlightsTableLayoutObserver = null;
-        }
-        $('.aes-aircraft-flights-block').remove();
-        $('.aes-aircraft-flights-extra-header, .aes-aircraft-flights-extra-cell').remove();
-        clearFlightSequenceHighlights();
-    });
+    return $('#aircraft-flight-instances-table').length && $('h1').length && AES.hasCurrentAirlineContext(true);
 }
 
 async function getStorageData() {
@@ -98,7 +86,7 @@ async function getStorageData() {
     try {
         result = await AES.readAircraftPageData(keys);
     } catch (error) {
-        if (!AES.isPageOwner()) return;
+        if (!AES.isContextActive()) return;
         if (typeof AESStartup !== 'undefined') AESStartup.report('content_aircraftFlights', error, 'storage');
         else AES.reportContentScriptError('content_aircraftFlights', error);
         return;
@@ -178,7 +166,6 @@ function persistAircraftFlightSummary(callback?: () => void, failed?: (error: Er
 }
 
 function display() {
-    if (!AES.isPageOwner()) return;
     displayFlightProfit();
     let sequenceValidation = validateFlightSequence(aircraftFlightData.flights);
     highlightSequenceIssueFlights(sequenceValidation.issues);
@@ -236,7 +223,7 @@ function display() {
     );
     $('.aes-aircraft-flights-block').remove();
     renderedControls = content[0];
-    AES.markOwnedElements(content);
+    AES.setElementLanguage(content);
     let insertionTarget = $('#aircraft-flight-instances-table').closest('.as-table-well');
     if (insertionTarget.length) {
         insertionTarget.before(content);
@@ -328,7 +315,7 @@ async function startFlightProfitExtraction(type: 'all' | 'finished') {
         });
         console.error('[AES] Flight data extraction failed', error);
     } finally {
-        if (AES.isPageOwner()) refreshReplacedFlightTable();
+        if (AES.isContextActive()) refreshReplacedFlightTable();
     }
 }
 
@@ -338,7 +325,6 @@ function setFlightExtractionState(nextState: Partial<AESModel.FlightExtractionSt
 }
 
 function updateFlightExtractionDisplay() {
-    if (!AES.isPageOwner()) return;
     $('.aes-aircraft-flights-extract-btn').prop('disabled', aircraftFlightExtractionState.running);
     flightFeedback?.show(aircraftFlightExtractionState.message || '', aircraftFlightExtractionState.tone || '', flightFailureDetails);
 }
@@ -361,7 +347,7 @@ async function extractAllFlightProfit(type: 'all' | 'finished', progressCallback
     let opened = 0;
 
     for (let i = 0; i < flights.length; i++) {
-        if (!current()) throw new Error(AESI18n.t("Page ownership or airline changed"));
+        if (!current()) throw new Error(AESI18n.t("The page changed."));
         const url = getFlightInfoUrl(flights[i]);
         const result = await collectFlightInfoPage(url, flights[i].id, current);
 
@@ -383,10 +369,10 @@ async function extractAllFlightProfit(type: 'all' | 'finished', progressCallback
 
     }
 
-    if (!current()) throw new Error(AESI18n.t("Page ownership or airline changed"));
+    if (!current()) throw new Error(AESI18n.t("The page changed."));
     getTotalProfit();
     await new Promise<void>((resolve,reject)=>persistAircraftFlightSummary(resolve,reject));
-    if (!current()) throw new Error(AESI18n.t("Page ownership or airline changed"));
+    if (!current()) throw new Error(AESI18n.t("The page changed."));
     displayFlightProfit();
     const validation=validateFlightSequence(aircraftFlightData.flights);
     $('.aes-aircraft-flights-table').replaceWith($('<div class="as-table-well aes-aircraft-flights-summary aes-aircraft-flights-table"></div>').append(buildTable(validation)));
@@ -408,7 +394,7 @@ async function collectFlightInfoPage(url: string, id: number, current: () => boo
         const baseline = (await chrome.storage.local.get(key))[key];
         const doc = await AESRead.fetchDocument(url,current);
         const data = AESRead.flight(doc,id);
-        if (!current()) throw new Error(AESI18n.t("Page ownership or airline changed"));
+        if (!current()) throw new Error(AESI18n.t("The page changed."));
         await AES.patchRecord(key,baseline,data);
         if(current()) {
             const flight=aircraftFlightData.flights.find(flight=>flight.id===id);
@@ -459,7 +445,7 @@ function displayFlightProfit() {
             );
         }
     });
-    AES.markOwnedElements($('.aes-aircraft-flights-extra-header, .aes-aircraft-flights-extra-cell', table));
+    AES.setElementLanguage($('.aes-aircraft-flights-extra-header, .aes-aircraft-flights-extra-cell', table));
     reconcileAircraftFlightsTableLayout();
 }
 
@@ -470,7 +456,6 @@ function getAircraftFlightsLogicalColumnCount(row: HTMLElement) {
 }
 
 function reconcileAircraftFlightsTableLayout() {
-    if (!AES.isPageOwner()) return;
     let table = $('#aircraft-flight-instances-table');
     if (!table.length) {
         return;
@@ -511,7 +496,7 @@ function watchAircraftFlightsTableLayout() {
         return;
     }
     aircraftFlightsTableLayoutObserver = new MutationObserver(function(mutations) {
-        if (!AES.isPageOwner() || location.pathname !== flightsPath) return;
+        if (!AES.isContextActive() || location.pathname !== flightsPath) return;
         const current = document.querySelector('#aircraft-flight-instances-table');
         if (!current) return;
         if (current !== sourceTable || mutations.some(mutation => mutation.type === 'childList' &&
@@ -892,7 +877,7 @@ async function syncFleetHubData() {
             await new Promise<void>((resolve, reject) => persistAircraftFlightSummary(resolve, reject));
         }
     } catch (error) {
-        if (AES.isPageOwner()) showAircraftFlightsNotification(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
+        if (AES.isContextActive()) showAircraftFlightsNotification(AESI18n.t("Aircraft data could not be read or saved. {0}", {0: String(error)}), 'error');
     }
 }
 
@@ -951,7 +936,7 @@ function resetHubOverride() {
 }
 
 function showAircraftFlightsNotification(message: string, type: AESModel.NotificationType) {
-    if (AES.isPageOwner() && aircraftFlightNotifications) {
+    if (aircraftFlightNotifications) {
         aircraftFlightNotifications.add(message, { type: type });
     }
 }
@@ -973,7 +958,7 @@ async function readAircraftFleetMatches(): Promise<AESModel.AircraftFleetMatch[]
 
 function resolveAircraftFleetMatches(callback: (matches: AESModel.AircraftFleetMatch[]) => void) {
     void readAircraftFleetMatches().then(callback).catch(error => {
-        if (AES.isPageOwner()) AES.reportContentScriptError('content_aircraftFlights', error);
+        if (AES.isContextActive()) AES.reportContentScriptError('content_aircraftFlights', error);
     });
 }
 
@@ -1022,7 +1007,7 @@ function formatMoney(value: number) {
 
 function storageCallbackSucceeded() {
     const error = chrome.runtime.lastError;
-    if (!AES.isPageOwner()) return false;
+    if (!AES.isContextActive()) return false;
     if (error) {
         AES.reportContentScriptError('content_aircraftFlights', new Error(error.message));
         showAircraftFlightsNotification(AESI18n.t('Aircraft data could not be read or saved. Please retry or reload.'), 'error');

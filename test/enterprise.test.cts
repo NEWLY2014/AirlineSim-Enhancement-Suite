@@ -35,6 +35,15 @@ function enterprise(t: TestContext, tab: number, body: string|undefined, data = 
     return { ...p, navigations };
 }
 
+test('schedule starts only on tab 3 regardless of other query parameters',async t=>{
+    const page=(query:string)=>browser(t,{html:html(3,schedule),path:'/app/info/enterprises/99?'+query});
+    const first=page('tab=3&filter=all'),last=page('12&tab=3'),other=page('tab=0&next=tab=3');
+    for(const p of [first,last,other])p.load('content_flightSchedule.js');
+    await until(()=>first.w.document.getElementById('aes-extractSchedule-btn') && last.w.document.getElementById('aes-extractSchedule-btn'));
+    assert.equal(other.w.document.getElementById('aes-extractSchedule-btn'),null);
+    assert.equal(other.calls.length,0);
+});
+
 test('overview saves owner-scoped history and updates a deduplicated tracking index', async t => {
     const p = enterprise(t, 0, overview, { [key]: competitor({ tab0: { '20260901': { old: true } }, extra: 'keep' }), paine42competitorMonitoringIndex: ['7','7'] });
     p.load('content_enterpriseOverview.js');
@@ -105,6 +114,36 @@ test('legacy competitor automation finishes under the owner key without deleting
     assert.deepEqual(p.saved[legacyKey], record);
     await new Promise(resolve => setImmediate(resolve)); // Let queued navigation callbacks settle.
     assert.deepEqual(p.navigations, [['https://paine.airlinesim.aero/app/info/enterprises/99?tab=0','_self']]);
+});
+
+test('late owner identity keeps legacy competitor automation out of the unscoped record',async t=>{
+    const legacyKey='paine99competitorMonitoring';
+    const record=competitor({key:legacyKey,autoExtract:1,tracking:1});
+    const p=browser(t,{html:html(3,schedule).replace('"fixedEnterpriseId":42,',''),
+        path:'/app/info/enterprises/99?tab=3',data:{settings:{},[legacyKey]:record}});
+    p.w.open=()=>null;
+    p.load('content_flightSchedule.js');
+    p.load('content_enterpriseOverview.js');
+    await until(()=>p.w.document.getElementById('aes-extractSchedule-btn'));
+    await new Promise(resolve=>setTimeout(resolve,30));
+    assert.equal(p.w.document.getElementById('aes-panel-airline-competitive-monitoring'),null);
+    assert.equal(p.calls.length,0);
+    const script=p.w.document.querySelector('script')!;
+    script.textContent=script.textContent.replace('"server"', '"fixedEnterpriseId":42,"server"');
+    await until(()=>p.saved[key]?.autoExtract===0 && p.saved.paine99schedule);
+    assert.ok(p.w.document.getElementById('aes-panel-airline-competitive-monitoring'));
+    assert.deepEqual(p.saved[legacyKey],record);
+    assert.equal(p.saved[key].ownerId,'42');
+});
+
+test('manual schedule extraction remains available without a controlled airline',async t=>{
+    const clock='<script>window.frontendSettings = {"server":{"time":"2026-09-08T00:00:00Z"}};</script>';
+    const p=browser(t,{html:html(3,schedule).replace(header,clock),path:'/app/info/enterprises/99?tab=3'});
+    p.load('content_flightSchedule.js');
+    await until(()=>p.w.document.getElementById('aes-extractSchedule-btn'));
+    p.w.document.querySelector<HTMLButtonElement>('#aes-extractSchedule-btn')!.click();
+    await until(()=>p.saved.paine99schedule?.date['20260908']);
+    assert.equal(p.saved.paine99competitorMonitoring,undefined);
 });
 
 test('settings-triggered extraction resets only its flag and preserves other preferences', async t => {
@@ -260,7 +299,7 @@ test('schedule completion failure retains the automation flag and supports retry
     assert.equal(p.navigations.length, 1);
 });
 
-test('ownership loss prevents a pending schedule read from saving or navigating', async t => {
+test('extension disconnection prevents a pending schedule read from saving or navigating', async t => {
     const p = enterprise(t, 3, schedule, { settings: {} });
     p.load('content_flightSchedule.js');
     await until(() => p.w.document.querySelector<HTMLButtonElement>('#aes-extractSchedule-btn'));
@@ -269,8 +308,7 @@ test('ownership loss prevents a pending schedule read from saving or navigating'
     p.w.chrome.storage.local.get = (keys, callback) => get(keys, value => { finish = () => callback!(value); });
     p.w.document.querySelector<HTMLButtonElement>('#aes-extractSchedule-btn')!.click();
     await until(() => finish);
-    p.w.document.getElementById('aes-page-control')!.setAttribute('data-owner', 'other-extension');
-    await until(() => !p.run('AES.isPageOwner()'));
+    delete p.w.chrome.runtime.id;
     finish();
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(p.saved.paine99schedule, undefined);
@@ -316,7 +354,7 @@ test('large schedule extraction yields between batches and ignores overlapping s
     assert.equal(saves,1);
 });
 
-test('ownership loss during a large extraction aborts before requesting a save',async t=>{
+test('extension disconnection during a large extraction aborts before requesting a save',async t=>{
     const body=schedule.replace(line(100,'12345'),Array.from({length:500},(_,i)=>line(1000+i,'1234567')).join(''));
     const original={type:'schedule',date:{20260901:{keep:true}}};
     const p=enterprise(t,3,body,{settings:{},paine99schedule:original});
@@ -325,8 +363,7 @@ test('ownership loss during a large extraction aborts before requesting a save',
     p.load('content_flightSchedule.js');await until(()=>p.w.document.querySelector<HTMLButtonElement>('#aes-extractSchedule-btn'));
     p.w.document.querySelector<HTMLButtonElement>('#aes-extractSchedule-btn')!.click();
     await until(()=>p.w.document.querySelector<HTMLElement>('#aes-schedule-status')?.textContent.includes('rows processed'));
-    p.w.document.getElementById('aes-page-control')!.setAttribute('data-owner','other-extension');
-    await until(()=>!p.run('AES.isPageOwner()'));
+    delete p.w.chrome.runtime.id;
     await new Promise(resolve=>setTimeout(resolve,20));
     assert.equal(saves,0);assert.deepEqual(p.saved.paine99schedule,original);
 });

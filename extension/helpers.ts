@@ -36,7 +36,7 @@ class AES {
     static async patchRecord(key: string, before: unknown, after: unknown): Promise<unknown> {
         const message = {type:'AES_RECORD_PATCH',key,before:AES.cloneData(before),after:AES.cloneData(after)};
         const href = location.href;
-        const current = () => AES.isPageOwner() && location.href === href;
+        const current = () => AES.isContextActive() && location.href === href;
         for (let attempt = 0; attempt < 2; attempt++) {
             if (!current()) throw new Error(AESI18n.t("The page changed."));
             const result = await new Promise<{reply?: unknown; transportError?: string}>(resolve => {
@@ -95,11 +95,6 @@ class AES {
     static _serverClockTimestamp = 0;
     static _serverClockPerformance: number | null = null;
     static _serverClockLocalTimestamp = 0;
-    static _pageControlInitialized = false;
-    static _pageOwner = false;
-    static _ownershipLostCallbacks: Array<() => void> = [];
-    static _pageControlObserver: MutationObserver | undefined;
-    static _contentScriptErrorReporterInstalled = false;
     static _reportedErrors: Record<string, boolean> = {};
 
     static isRecord(value: unknown): value is Record<string, unknown> {
@@ -202,7 +197,7 @@ class AES {
         const attempt = (remaining: number) => {
             chrome.storage.local.get(['settings'], function(result) {
                 if (chrome.runtime.lastError) { fail(chrome.runtime.lastError.message || 'Unable to read settings.'); return; }
-                if (!AES.isPageOwner()) return;
+                if (!AES.isContextActive()) return;
                 const current = AES.isRecord(result.settings) ? result.settings : {};
                 const expected = JSON.stringify(current);
                 const next: Record<string, unknown> = JSON.parse(expected);
@@ -215,7 +210,7 @@ class AES {
                         else fail('Settings changed repeatedly. Please retry.');
                         return;
                     }
-                    if (AES.isPageOwner()) callback?.(next);
+                    if (AES.isContextActive()) callback?.(next);
                 });
             });
         };
@@ -237,11 +232,16 @@ class AES {
      * Returns the airline info from the dashboard, with fallback to localStorage
      * @returns {object} {id:string, name: string, code: string, displayName: string}
      */
-    static getAirline(): AESModel.Airline {
+    static getAirline(): AESModel.Airline;
+    static getAirline(required: false): AESModel.Airline | undefined;
+    static getAirline(required = true): AESModel.Airline | undefined {
         if (!/\/app\/info\/enterprises\/\d+/.test(window.location.pathname) &&
             !window.location.pathname.startsWith('/app/enterprise/dashboard')) {
             const current = AES.getCurrentAirline();
-            if (!current.name) throw new Error(AESI18n.t("Unable to determine airline from the current page"));
+            if (!current.name) {
+                if (!required) return undefined;
+                throw new Error(AESI18n.t("Unable to determine airline from the current page"));
+            }
             return current;
         }
         const server = AES.getServerName();
@@ -307,7 +307,10 @@ class AES {
             }
         }
 
-        const href = $('a[href*="tab=2"]').attr('href') || $('a[href*="enterprises/"]').attr('href');
+        // On Dashboard, links elsewhere in the page can point at competitors.
+        const links = location.pathname.startsWith('/app/enterprise/dashboard') ? table.find('a[href]') : $('a[href]');
+        const href = links.filter('[href*="enterprises/"]').first().attr('href') ||
+            links.filter('[href*="tab=2"]').first().attr('href');
         const match = window.location.pathname.match(/\/info\/enterprises\/(\d+)/) ||
             href?.match(/enterprises\/(\d+)/) || href?.match(/\.\/(\d+)/);
         const idFromHref = match ? match[1] : null;
@@ -316,6 +319,7 @@ class AES {
             : (idFromHref ? `airline_${idFromHref}` : null);
 
         if (!name) {
+            if (!required) return undefined;
             throw new Error(AESI18n.t("Unable to determine airline from the current page"));
         }
 
@@ -555,22 +559,26 @@ class AES {
         throw new Error(AESI18n.t("Unable to read frontendSettings.server.time. Check AES.getServerDate()"))
     }
 
-    static hasAircraftPageContext(needsServerTime: boolean) {
+    static hasServerTime() {
+        return !!AES.#getServerDateFromFrontendSettings();
+    }
+
+    static hasCurrentAirlineContext(needsServerTime: boolean) {
         return /^\d+$/.test(AES.getCurrentAirline().id || '') &&
-            (!needsServerTime || !!AES.#getServerDateFromFrontendSettings());
+            (!needsServerTime || AES.hasServerTime());
     }
 
     /** Retry a failed read once on the same page. Never treat a failure as an empty record. */
     static async readAircraftPageData(keys: string[]) {
         const href = location.href;
         for (let attempt = 0; ; attempt++) {
-            if (!AES.isPageOwner() || location.href !== href) throw new Error(AESI18n.t('The page changed.'));
+            if (!AES.isContextActive() || location.href !== href) throw new Error(AESI18n.t('The page changed.'));
             try {
                 return await new Promise<Record<string, unknown>>((resolve, reject) => {
                     chrome.storage.local.get(keys, result => {
                         const error = chrome.runtime.lastError;
                         if (error) reject(new Error(error.message));
-                        else if (!AES.isPageOwner() || location.href !== href) reject(new Error(AESI18n.t('The page changed.')));
+                        else if (!AES.isContextActive() || location.href !== href) reject(new Error(AESI18n.t('The page changed.')));
                         else resolve(result);
                     });
                 });
@@ -706,14 +714,13 @@ class AES {
         const abort = () => controller.abort();
         const check = () => { if (!current()) abort(); };
         const observer = new MutationObserver(check);
-        const unsubscribe = AES.whenPageOwnershipLost(abort);
         observer.observe(document.documentElement, {childList:true, subtree:true, attributes:true});
         window.addEventListener('pagehide', abort);
         window.addEventListener('popstate', check);
         window.addEventListener('hashchange', check);
         check();
         return {signal:controller.signal, dispose:() => {
-            observer.disconnect(); unsubscribe?.();
+            observer.disconnect();
             window.removeEventListener('pagehide', abort);
             window.removeEventListener('popstate', check);
             window.removeEventListener('hashchange', check);
@@ -738,7 +745,6 @@ class AES {
         let refreshTimer = 0;
         let timeoutTimer = 0;
         let finished = false;
-        let detachOwnership = () => {};
 
         const cleanup = function() {
             finished = true;
@@ -748,13 +754,14 @@ class AES {
             }
             window.clearTimeout(refreshTimer);
             window.clearTimeout(timeoutTimer);
-            detachOwnership();
         };
 
         const tryStart = function() {
             if (finished) {
                 return true;
             }
+
+            if (!AES.isContextActive() || AES.pauseOnServerErrorDocument()) { cleanup(); return true; }
 
             let foundTarget;
             try {
@@ -770,7 +777,7 @@ class AES {
             }
 
             cleanup();
-            if (options.keepWaiting && typeof AESStartup !== 'undefined') AESStartup.targetReady(scriptName);
+            if (typeof AESStartup !== 'undefined') AESStartup.targetReady(scriptName);
             AES.tryRun(scriptName, function() {
                 return callback(foundTarget);
             });
@@ -794,7 +801,9 @@ class AES {
             if (timeout > 0) {
                 timeoutTimer = window.setTimeout(function() {
                     if (tryStart()) return;
-                    if (!options.keepWaiting) cleanup();
+                    // A slow page may still mount after its warning. Mutation observation
+                    // can stay idle until then; bound the timer-only fallback.
+                    if (!observer) cleanup();
                     if (typeof options.onTimeout === "function") {
                         AES.tryRun(scriptName, options.onTimeout);
                     } else if (options.errorMessage) {
@@ -804,7 +813,6 @@ class AES {
             }
         }
 
-        if (!finished) detachOwnership = AES.whenPageOwnershipLost(cleanup) || (() => {});
         return { disconnect: cleanup };
     }
 
@@ -842,10 +850,14 @@ class AES {
         return true;
     }
 
-    /** Inspect headings only: normal game data/scripts can mention error messages. */
-    static isServerErrorPage(doc: Document) {
-        return Array.from(doc.querySelectorAll('title,h1,h2,h3,.feedbackPanelERROR,.errorBox')).some(node =>
-            /unexpected error|too many requests|访问(?:频率)?过[高快]|請求過於頻繁|请求过于频繁/i.test(node.textContent || ''));
+    static #errorDocumentReported = false;
+    static pauseOnServerErrorDocument(): boolean {
+        if (!AESGamePage.isErrorDocument(document)) return false;
+        if (!AES.#errorDocumentReported) {
+            AES.#errorDocumentReported = true;
+            void AES.pausePageQueue().catch(console.error);
+        }
+        return true;
     }
 
     static async pausePageQueue(retryAfter?: string | null) {
@@ -858,7 +870,7 @@ class AES {
     }
 
     static async checkServerResponse(response: Response, doc?: Document) {
-        if (response.status === 429 || response.status >= 500 || (doc && AES.isServerErrorPage(doc))) {
+        if (response.status === 429 || response.status >= 500 || (doc && AESGamePage.hasResponseError(doc))) {
             await AES.pausePageQueue(response.headers?.get('Retry-After'));
             if (response.ok) throw new Error(AESI18n.t('The server returned an error page. Automatic requests are paused. Please try again later.'));
         }
@@ -875,7 +887,7 @@ class AES {
         });
     }
 
-    static async queuePage(url: string, kind: 'open' | 'price' | 'navigate' | 'read' | 'salary' = 'open', current: () => boolean = () => AES.isPageOwner(), onWaiting?: (cooldownUntil: number) => void): Promise<{cancel: () => Promise<void>; complete: () => Promise<void>; dispatched: () => Promise<void>; expires?: number}> {
+    static async queuePage(url: string, kind: 'open' | 'price' | 'navigate' | 'read' | 'salary' = 'open', current: () => boolean = () => AES.isContextActive(), onWaiting?: (cooldownUntil: number) => void): Promise<{cancel: () => Promise<void>; complete: () => Promise<void>; dispatched: () => Promise<void>; expires?: number}> {
         const sourceUrl = location.href;
         const valid = () => current() && location.href === sourceUrl;
         if (!valid()) throw new Error(AESI18n.t("The requesting page is no longer current."));
@@ -1025,51 +1037,10 @@ class AES {
         return a.suffix > b.suffix ? 1 : -1;
     }
 
-    /**
-     * Claims control of the current page for this AES version.
-     * @returns {boolean}
-     */
-    static claimPageControl() {
-        AES.#ensurePageControlMonitor();
-
-        const marker = AES.#getPageControlMarker(true);
-        const ownVersion = AES.getVersion();
-        const ownOwner = chrome.runtime.id;
-        const activeVersion = marker.getAttribute("data-version") || "";
-        const activeOwner = marker.getAttribute("data-owner") || "";
-        const versionComparison = AES.compareVersions(ownVersion, activeVersion);
-        const sameVersionTieBreak = versionComparison === 0 && (!activeOwner || ownOwner < activeOwner);
-        const shouldClaim = !activeOwner || !activeVersion || versionComparison > 0 || sameVersionTieBreak;
-
-        if (shouldClaim) {
-            marker.setAttribute("data-owner", ownOwner);
-            marker.setAttribute("data-version", ownVersion);
-        }
-
-        AES.#refreshPageOwnership();
-        return AES.isPageOwner();
-    }
-
-    /**
-     * Returns whether the current extension instance owns the page.
-     * @returns {boolean}
-     */
-    static isPageOwner() {
-        AES.#ensurePageControlMonitor();
-        return !!AES._pageOwner;
-    }
-
-    /**
-     * Convenience wrapper used by content scripts and shared modules.
-     * @param {string} scriptName
-     * @returns {boolean}
-     */
-    static shouldRunContentScript(scriptName: string) {
-        const allowed = AES.claimPageControl();
-        if (!allowed) {
-            console.info("[AES] Skipping initialization because a newer AES version is active on this page.", scriptName || "");
-        }
-        return allowed;
+    /** An extension update can invalidate the isolated world of an open tab. */
+    static isContextActive(): boolean {
+        try { return !!globalThis.chrome?.runtime?.id; }
+        catch { return false; }
     }
 
     /**
@@ -1077,16 +1048,8 @@ class AES {
      * @param {string} scriptName
      * @param {function(): void|Promise<void>} initializer
      * @param {object} options
-     * @returns {boolean}
      */
     static runContentScript(scriptName: string, initializer: AESModel.Initializer, options?: { ready?: boolean; waitForAirlineName?: boolean }) {
-        const allowed = AES.shouldRunContentScript(scriptName);
-        if (!allowed) {
-            return false;
-        }
-
-        AES.#installContentScriptErrorReporter(scriptName);
-
         const initialize = () => {
             try {
                 const result = initializer();
@@ -1102,7 +1065,7 @@ class AES {
         };
         const run = function() {
             AESI18n.whenReady(()=>{
-                if (!AES.isPageOwner()) return;
+                if (!AES.isContextActive() || AES.pauseOnServerErrorDocument()) return;
                 // The new React header initially renders an empty enterprise selector.
                 // Page tables can already exist at that point; wait before choosing
                 // storage keys so the first load never saves under an empty airline.
@@ -1110,7 +1073,6 @@ class AES {
                     AES.getFrontendSettings().fixedEnterpriseId && !AES.getNavbarAirline().displayName) {
                     AES.waitForElement(() => !!AES.getNavbarAirline().displayName, initialize, {
                         scriptName,
-                        keepWaiting: true,
                         errorMessage: 'Current airline header did not finish loading'
                     });
                     return;
@@ -1129,7 +1091,6 @@ class AES {
             run();
         }
 
-        return true;
     }
 
     /**
@@ -1221,101 +1182,16 @@ class AES {
         });
     }
 
-    /**
-     * Registers a callback that fires when this AES instance loses page ownership.
-     * @param {function(): void} callback
-     */
-    static whenPageOwnershipLost(callback: () => void) {
-        if (typeof callback !== "function") {
-            return;
-        }
-        AES.#ensurePageControlMonitor();
-        AES._ownershipLostCallbacks.push(callback);
-        return () => { AES._ownershipLostCallbacks = AES._ownershipLostCallbacks.filter(item => item !== callback); };
-    }
-
-    /**
-     * Marks elements as belonging to this AES instance.
-     * @param {HTMLElement|Array|NodeList|jQuery} elements
-     */
-    static markOwnedElements(elements: Node | ArrayLike<Node | null | undefined> | null | undefined) {
-        if (!elements) {
-            return;
-        }
-
-        const ownOwner = chrome.runtime.id;
-        const ownVersion = AES.getVersion();
-        const mark = function(element: Node | null | undefined) {
-            if (!(element instanceof Element)) return;
-            element.setAttribute("data-aes-owner", ownOwner);
-            element.setAttribute("data-aes-version", ownVersion);
-            if (!element.hasAttribute("lang")) element.setAttribute("lang", AESI18n.locale());
-        };
-
-        if (!(elements instanceof Node)) {
-            Array.from(elements).forEach(mark);
-            return;
-        }
-
-        mark(elements);
-    }
-
-    /**
-     * Removes DOM nodes owned by this AES instance.
-     */
-    static removeOwnedElements() {
-        const selector = `[data-aes-owner="${chrome.runtime.id}"][data-aes-version="${AES.getVersion()}"]`;
-        document.querySelectorAll(selector).forEach(function(node) {
-            node.remove();
-        });
-    }
-
-    static #getPageControlMarker(createIfMissing: true): HTMLElement;
-    static #getPageControlMarker(createIfMissing: boolean): HTMLElement | null;
-    static #getPageControlMarker(createIfMissing: boolean): HTMLElement | null {
-        let marker = document.getElementById("aes-page-control");
-        if (!marker && createIfMissing) {
-            marker = document.createElement("meta");
-            marker.id = "aes-page-control";
-            marker.setAttribute("name", "aes-page-control");
-            (document.head || document.documentElement).append(marker);
-        }
-        return marker;
-    }
-
-    static #ensurePageControlMonitor() {
-        if (AES._pageControlInitialized) {
-            return;
-        }
-
-        AES._pageControlInitialized = true;
-        AES._pageOwner = false;
-        AES._ownershipLostCallbacks = [];
-        const marker = AES.#getPageControlMarker(true);
-        AES._pageControlObserver = new MutationObserver(function() {
-            AES.#refreshPageOwnership();
-        });
-        AES._pageControlObserver.observe(marker, {
-            attributes: true,
-            attributeFilter: ["data-owner", "data-version"]
-        });
-        AES.#refreshPageOwnership();
-    }
-
-    static #installContentScriptErrorReporter(scriptName: string) {
-        if (AES._contentScriptErrorReporterInstalled) {
-            return;
-        }
-        AES._contentScriptErrorReporterInstalled = true;
-
-        window.addEventListener("error", function(event) {
-            if (event && event.error) {
-                AES.reportContentScriptError("runtime", event.error);
+    /** Set the language on AES UI without overriding an explicit language. */
+    static setElementLanguage(elements: Node | ArrayLike<Node | null | undefined> | null | undefined) {
+        if (!elements) return;
+        const setLanguage = (element: Node | null | undefined) => {
+            if (element instanceof Element && !element.hasAttribute("lang")) {
+                element.setAttribute("lang", AESI18n.locale());
             }
-        });
-        window.addEventListener("unhandledrejection", function(event) {
-            AES.reportContentScriptError("runtime", event.reason || "Unhandled promise rejection");
-        });
+        };
+        if (elements instanceof Node) setLanguage(elements);
+        else Array.from(elements).forEach(setLanguage);
     }
 
     static #showFallbackError(message: string) {
@@ -1329,7 +1205,7 @@ class AES {
         const content = document.createElement("span");
         content.innerText = ` ${message}`;
         item.append(content);
-        AES.markOwnedElements(item);
+        AES.setElementLanguage(item);
         container.append(item);
 
         if (!container.parentNode) {
@@ -1349,27 +1225,7 @@ class AES {
         return `${year}${month}${day}`;
     }
 
-    static #refreshPageOwnership() {
-        const marker = AES.#getPageControlMarker(true);
-        const previousOwnerState = !!AES._pageOwner;
-        AES._pageOwner = marker.getAttribute("data-owner") === chrome.runtime.id &&
-            marker.getAttribute("data-version") === AES.getVersion();
-
-        if (previousOwnerState && !AES._pageOwner) {
-            [...AES._ownershipLostCallbacks].forEach(function(callback) {
-                try {
-                    callback();
-                } catch (error) {
-                    console.error("[AES] Ownership lost callback failed", error);
-                }
-            });
-        }
-    }
-
-
 }
 
-AES.claimPageControl();
-
 // Error documents often lack the game header; report them before feature startup.
-if (AES.isServerErrorPage(document)) void AES.pausePageQueue().catch(console.error);
+AES.pauseOnServerErrorDocument();
