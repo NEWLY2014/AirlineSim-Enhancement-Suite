@@ -127,3 +127,40 @@ test('a disconnected tab replaces an earlier feature error but respects dismissa
     w.dispatchEvent(new w.Event('focus'));
     assert.equal(w.document.getElementById('aes-startup-error'), null);
 });
+
+test('only the extension popup can request the current startup status', t => {
+    let receive!: Listener;
+    const w = page(t, 'en', {addListener: fn => { receive = fn; }});
+    const popup = {id:'aes', url:'chrome-extension://aes/popup.html'};
+    const query = (sender = popup, type = 'AES_STARTUP_STATUS') => {
+        let result: unknown;
+        receive({type}, sender, reply => { result = structuredClone(reply); });
+        return result;
+    };
+    assert.equal(query({...popup, id:'other'}), undefined);
+    assert.equal(query({...popup, url:'chrome-extension://aes/options.html'}), undefined);
+    assert.equal(query({...popup, url:'https://paine.airlinesim.aero/app/example'}), undefined);
+    assert.equal(query(popup, 'AES_OTHER'), undefined);
+    const initial = {
+        version:'0.9.0.10', readyState:w.document.readyState, sharedComponentsAvailable:false,
+        storageInterfaceAvailable:true, preferenceReadStatus:undefined, serverErrorDocument:false, menuMounted:false, failureCode:null
+    };
+    // The document URL in this fixture includes a private query and fragment.
+    assert.deepEqual(query(), initial);
+    const gamePage = readFileSync('build/extension/modules/game-page.js', 'utf8');
+    w.AESGamePage = w.eval(gamePage + '\nAESGamePage');
+    assert.deepEqual(query(), initial);
+    w.document.title = 'Unexpected Error - AirlineSim';
+    assert.deepEqual(query(), {...initial, serverErrorDocument:true});
+    w.document.title = 'Dashboard - AirlineSim';
+    w.AESStartup.check();
+    assert.deepEqual(query(), {...initial, failureCode:'AES_STARTUP_SHARED'});
+    const menu = w.document.createElement('div');
+    menu.id = 'aes-menu';
+    w.document.body.append(menu);
+    w.AES = function() {};
+    w.AESI18n = {preferenceReadStatus:'error'};
+    Reflect.deleteProperty(w.chrome, 'storage');
+    assert.deepEqual(query(), {...initial, sharedComponentsAvailable:true, storageInterfaceAvailable:false, preferenceReadStatus:'error',
+        menuMounted:true, failureCode:'AES_STARTUP_SHARED'});
+});

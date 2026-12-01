@@ -106,6 +106,23 @@ namespace AESStartup {
     function checkConnection() {
         if (shown !== 'updated' && runtimeDisconnected()) report('runtime',new Error('Extension context invalidated'),'updated');
     }
+    // Keep the toolbar probe independent of helpers, translations and stored settings.
+    try {
+        chrome.runtime.onMessage?.addListener((message, sender, reply) => {
+            if (message?.type !== 'AES_STARTUP_STATUS' || !chrome.runtime.id ||
+                sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html')) return;
+            reply({
+                version,
+                readyState: document.readyState,
+                sharedComponentsAvailable: available(),
+                storageInterfaceAvailable: storageAvailable(),
+                preferenceReadStatus: typeof AESI18n !== 'undefined' ? AESI18n.preferenceReadStatus : undefined,
+                serverErrorDocument: typeof AESGamePage !== 'undefined' && AESGamePage.isErrorDocument(document),
+                menuMounted: !!document.getElementById('aes-menu'),
+                failureCode: shown ? 'AES_STARTUP_' + shown.toUpperCase() : null
+            } satisfies AESModel.StartupStatus);
+        });
+    } catch { /* Existing tabs can still show the reload notice after disconnection. */ }
     window.addEventListener('pageshow',checkConnection);
     window.addEventListener('focus',checkConnection);
     document.addEventListener('visibilitychange',() => {

@@ -7,6 +7,7 @@
     "version_name": "0.9.3",
     "homepage_url": "https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite",
     "action": {
+        "default_popup": "popup.html",
         "default_icon": {
             "256": "images/AES-logo-256.png",
             "128": "images/AES-logo-128.png",

@@ -1,0 +1,82 @@
+import type { BrowserContext, Page } from '@playwright/test';
+
+const { test } = require('node:test') as typeof import('node:test');
+const { chromium, expect } = require('@playwright/test') as typeof import('@playwright/test');
+const { mkdtemp, rm } = require('node:fs/promises') as typeof import('node:fs/promises');
+const { tmpdir } = require('node:os') as typeof import('node:os');
+const { join, resolve } = require('node:path') as typeof import('node:path');
+
+test('the toolbar reports the active game tab independently of the header, including a tab opened before installation', async t => {
+    const profile = await mkdtemp(join(tmpdir(), 'aes-startup-status-'));
+    let context: BrowserContext | undefined;
+    t.after(async () => {
+        await context?.close();
+        await rm(profile, { recursive: true, force: true });
+    });
+    context = await chromium.launchPersistentContext(profile, {
+        channel: 'chromium', headless: true, ignoreDefaultArgs: ['--disable-extensions'],
+        args: ['--enable-unsafe-extension-debugging', '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
+    });
+    const url = 'https://paine.airlinesim.aero/app/enterprise/dashboard';
+    let statusCode = 200;
+    let html = '<html lang="en"><div id="header"></div><main id="enterprise-dashboard"></main></html>';
+    await context.route(url, route => route.fulfill({
+        contentType: 'text/html', status: statusCode, body: html,
+    }));
+    const game = context.pages()[0];
+    await game.goto(url);
+    const manager = await context.newPage();
+    await manager.goto('chrome://extensions/');
+    await manager.evaluate(() => (chrome as typeof chrome & {
+        developerPrivate: {updateProfileConfiguration: (options: {inDeveloperMode: boolean}) => Promise<void>};
+    }).developerPrivate.updateProfileConfiguration({inDeveloperMode: true}));
+    await manager.close();
+    await game.bringToFront();
+    const protocol = await context.browser()!.newBrowserCDPSession();
+    const extension = await protocol.send('Extensions.loadUnpacked', {path: resolve('build/extension')});
+    const worker = context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
+    const popupPath = await worker.evaluate(() => chrome.runtime.getManifest().action!.default_popup!);
+    expect(popupPath).toBe('popup.html');
+    await worker.evaluate(() => chrome.storage.local.set({aesLanguage: 'en', aesReleaseNotesSeenVersion: chrome.runtime.getManifest().version_name}));
+    const popupUrl = 'chrome-extension://' + extension.id + '/' + popupPath;
+
+    // Leave the game selected, as it is when the toolbar opens its popup.
+    async function openPopup(): Promise<Page> {
+        const next = context!.waitForEvent('page');
+        await worker.evaluate(url => chrome.tabs.create({url, active: false}), popupUrl);
+        return next;
+    }
+    let popup = await openPopup();
+    await expect(popup.locator('#aes-page-status')).toContainText('No reply from this tab');
+    await expect(popup.locator('#aes-version')).toContainText(await worker.evaluate(() => chrome.runtime.getManifest().version_name!));
+    await popup.close();
+
+    await game.reload();
+    await game.locator('#aes-about-dialog').waitFor({state: 'attached'});
+    popup = await openPopup();
+    await expect(popup.locator('#aes-page-status')).toContainText('no AES menu yet');
+    await popup.close();
+
+    await game.locator('#header').evaluate(header => { header.innerHTML = '<div role="menubar"></div>'; });
+    await expect(game.locator('#aes-menu')).toHaveCount(1);
+    popup = await openPopup();
+    await expect(popup.locator('#aes-page-status')).toHaveText('Connected. The AES menu is present.');
+    await popup.close();
+
+    html = '<title>AirlineSim — Unexpected Error</title><h1>Unexpected Error</h1>';
+    await game.reload();
+    popup = await openPopup();
+    await expect(popup.locator('#aes-page-status')).toContainText('AirlineSim returned an error page');
+    await expect(game.locator('#aes-menu')).toHaveCount(0);
+    await popup.close();
+
+    // Both error documents have ordinary header markup; the navigation status identifies the failure.
+    html = '<html lang="fr"><title>Service momentanément indisponible</title><div id="header"><div role="menubar"></div></div></html>';
+    for (statusCode of [429, 503]) {
+        await game.reload();
+        popup = await openPopup();
+        await expect(popup.locator('#aes-page-status')).toContainText('AirlineSim returned an error page');
+        await expect(game.locator('#aes-menu')).toHaveCount(0);
+        await popup.close();
+    }
+});

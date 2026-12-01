@@ -1,18 +1,22 @@
 <!DOCTYPE html>
 <html>
   <head>
-        <meta charset="utf-8">
+    <meta charset="utf-8">
+    <title>AirlineSim Enhancement Suite</title>
     <link rel="stylesheet" href="css/vendor/bootstrap-lite.css">
-
+    <style>
+      body { min-width: 300px; }
+      main { padding: 16px; }
+      #aes-page-status { margin: 12px 0; }
+    </style>
   </head>
   <body>
-    <div class="container p-3">
-      <h5 class="text-nowrap">AirlineSim Enhancement Suite</h5>
-
-      <p>Click here for options</p>
+    <main>
+      <h5>AirlineSim Enhancement Suite</h5>
+      <div id="aes-version"></div>
+      <p id="aes-page-status" role="status">Loading...</p>
       <button type="button" id="aes-openOptions-btn" class="btn btn-light">Open Options</button>
-    </div>
-
+    </main>
     <script src="popup.js"></script>
   </body>
 </html>
