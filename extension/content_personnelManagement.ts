@@ -6,7 +6,13 @@ var settings: Record<string, unknown>;
 var server: string;
 var airline: AESModel.Airline;
 var personnelNotifications: Notifications | undefined;
-// Once submitted, the original page values no longer describe server salaries.
+interface SalaryChange {
+    previous: number;
+    input: HTMLInputElement;
+    button: JQuery;
+    target: number;
+}
+// An interrupted batch can leave the displayed salary out of date.
 const submittedSalaryForms = new WeakSet<HTMLFormElement>();
 const PERSONNEL_MANAGEMENT_SCRIPT_ENABLED = AES.runContentScript("content_personnelManagement", function() {
     chrome.storage.local.get(['settings'], function(result) {
@@ -73,52 +79,42 @@ function displayPersonnelManagement() {
 
     //actions
     select.change(function() {
-        ensurePersonnelManagementSettings(settings).type = select.val() === "perc" ? "perc" : "absolute";
+        const type = select.val() === "perc" ? "perc" : "absolute";
         AES.updateSettings(function(currentSettings) {
-            ensurePersonnelManagementSettings(currentSettings).type = ensurePersonnelManagementSettings(settings).type;
-        }, function(updatedSettings) {
-            settings = updatedSettings;
+            ensurePersonnelManagementSettings(currentSettings).type = type;
         });
     });
-    input.on('input change', function() {
-        ensurePersonnelManagementSettings(settings).value = AES.cleanInteger(input.val());
-    });
     input.blur(function() {
-        input.val(ensurePersonnelManagementSettings(settings).value);
+        const value = AES.cleanInteger(input.val());
+        input.val(value);
         AES.updateSettings(function(currentSettings) {
-            ensurePersonnelManagementSettings(currentSettings).value = ensurePersonnelManagementSettings(settings).value;
-        }, function(updatedSettings) {
-            settings = updatedSettings;
+            ensurePersonnelManagementSettings(currentSettings).value = value;
         });
     });
 
     btn.click(function() {
-        ensurePersonnelManagementSettings(settings).type = select.val() === "perc" ? "perc" : "absolute";
-        ensurePersonnelManagementSettings(settings).value = AES.cleanInteger(input.val());
-        input.val(ensurePersonnelManagementSettings(settings).value);
+        const type = select.val() === "perc" ? "perc" : "absolute";
+        const value = AES.cleanInteger(input.val());
+        input.val(value);
         setPersonnelManagementBusy(btn, true);
         salaryStatus(AESI18n.t('Preparing salary updates...'));
-        AES.updateSettings(function(currentSettings) {
-            let personnelSettings = ensurePersonnelManagementSettings(currentSettings);
-            personnelSettings.type = ensurePersonnelManagementSettings(settings).type;
-            personnelSettings.value = ensurePersonnelManagementSettings(settings).value;
-            personnelSettings.auto = 1;
-            personnelSettings.alreadyUpdated = [];
-        }, function(updatedSettings) {
-            settings = updatedSettings;
-            salaryUpdate({ actionButton: btn });
-        });
+        salaryUpdate(type, value, { actionButton: btn });
     });
 
     //Automation
-    if (ensurePersonnelManagementSettings(settings).auto) {
+    const personnel = ensurePersonnelManagementSettings(settings);
+    if (personnel.auto) {
         setPersonnelManagementBusy(btn, true);
-        salaryUpdate({ actionButton: btn });
+        salaryUpdate(personnel.type, personnel.value, { actionButton: btn });
     }
 
     //Previous data
     let key = server + airline.id + "personnelManagement";
     chrome.storage.local.get([key], function(result) {
+        if (chrome.runtime.lastError) {
+            AES.reportContentScriptError('content_personnelManagement', new Error(chrome.runtime.lastError.message));
+            return;
+        }
         if (result[key]) {
             setPersonnelLastUpdateText(lastUpdate, result[key]);
         } else {
@@ -127,17 +123,16 @@ function displayPersonnelManagement() {
     });
 }
 
-function salaryUpdate(options: AESModel.SalaryUpdateOptions = {}) {
-    options = options || {};
+function salaryUpdate(type: AESModel.PersonnelSettings["type"], value: number, options: AESModel.SalaryUpdateOptions) {
     AES.updateSettings(function(currentSettings) {
         let personnelSettings = ensurePersonnelManagementSettings(currentSettings);
+        personnelSettings.type = type;
+        personnelSettings.value = value;
         personnelSettings.auto = 1;
         personnelSettings.alreadyUpdated = [];
     }, function(updatedSettings) {
         settings = updatedSettings;
-        let value = ensurePersonnelManagementSettings(settings).value;
-        let type = ensurePersonnelManagementSettings(settings).type;
-        const changes: { input: JQuery, button: JQuery, target: number }[] = [];
+        const changes: SalaryChange[] = [];
         const staffTableInfo = getStaffSalaryTableInfo();
 
         if (!staffTableInfo) {
@@ -154,13 +149,14 @@ function salaryUpdate(options: AESModel.SalaryUpdateOptions = {}) {
             const salaryInput = salaryForm.find('input[name="amount"]').first();
             if (!salaryInput.length) continue;
 
-            const salary = AES.cleanInteger((salaryInput[0] as HTMLInputElement).defaultValue);
+            const input = salaryInput[0] as HTMLInputElement;
+            const previous = submittedSalaryForms.has(input.form!) ? NaN : readSalaryAmount(input.defaultValue);
 
             const averageCell = $row.children('td, th').eq(staffTableInfo.countryAverageIndex);
             const average = parseCountryAverage(averageCell.text());
             const salaryBtn = salaryForm.find('.input-group-btn input[type="submit"], button[type="submit"]').first();
 
-            let newSalary = salary;
+            let newSalary = previous;
             if (type === 'absolute') {
                 newSalary = average + value;
             } else if (type === 'perc') {
@@ -171,29 +167,24 @@ function salaryUpdate(options: AESModel.SalaryUpdateOptions = {}) {
                 failSalaryUpdate(AESI18n.t('Salary rows could not be identified.'),options);
                 return;
             }
-            if (newSalary !== salary || submittedSalaryForms.has(salaryForm[0] as HTMLFormElement)) {
+            if (newSalary !== previous) {
                 if (!salaryBtn.length) {
                     failSalaryUpdate(AESI18n.t("Salary buttons not found. AES could not submit the calculated salary changes."), options);
                     return;
                 }
-                changes.push({ input: salaryInput, button: salaryBtn, target: newSalary });
+                changes.push({ input, previous, button: salaryBtn, target: newSalary });
             }
         }
 
-        for (const { input, target } of changes) {
-            input.val(target).trigger('input').trigger('change');
-        }
-        finishSalaryUpdate(changes.length
-            ? null
-            : 'All salaries are already at the target level.', options, changes.map(change => change.button));
+        finishSalaryUpdate(changes, options);
     });
 }
 
 /** Dispatch ordinary salary form POSTs without letting a response unload the batch. */
-async function submitSalaryChanges(buttons: JQuery[]) {
+async function submitSalaryChanges(changes: SalaryChange[]) {
     const forms = new Set<HTMLFormElement>();
     const current = AESRead.context();
-    const submissions = buttons.flatMap(button => {
+    const submissions = changes.flatMap(({button, target}) => {
         const form = button.closest('form')[0] as HTMLFormElement | undefined;
         if (!form || forms.has(form)) return [];
         forms.add(form);
@@ -208,6 +199,7 @@ async function submitSalaryChanges(buttons: JQuery[]) {
         for (const [name, value] of new FormData(form, submitter)) {
             if (typeof value === 'string') body.append(name, value);
         }
+        body.set('amount', String(target));
         return [{form, action, body}];
     });
     let completed = 0;
@@ -227,8 +219,7 @@ async function submitSalaryChanges(buttons: JQuery[]) {
             const request = fetch(action.href, {method:'POST', body, credentials:'same-origin', signal:controller.signal});
             const [response] = await Promise.all([request, permit.dispatched()]);
             await AES.checkServerResponse(response);
-            // Consume the response before releasing the shared slot. Inspect only
-            // server errors; wage clamping remains the game's responsibility.
+            // Wait for the full response before releasing this write slot.
             const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
             await AES.checkServerResponse(response, doc);
             await permit.complete();
@@ -256,6 +247,61 @@ async function submitSalaryChanges(buttons: JQuery[]) {
     await Promise.all(active);
     if (stopped) throw new Error(AESI18n.t('Salary update stopped: {0}/{1} completed. {2}', {0:completed, 1:submissions.length, 2:String(failure)}));
     return completed;
+}
+
+function salaryPosition(input: HTMLInputElement) {
+    const form = input.form!;
+    const label = form.closest('tr')?.cells[0]?.textContent?.trim() || '';
+    const id = form.querySelector<HTMLInputElement>('input[name="id"], input[name="position"]')?.value;
+    return {key: JSON.stringify([label, id]), label};
+}
+
+function readSalaryAmount(value: string) {
+    const text = value.trim();
+    if (!/^-?(?:\d+|\d{1,3}(?:[.,\s]\d{3})+)$/.test(text)) return NaN;
+    const amount = Number(text.replace(/[.,\s]/g, ''));
+    return Number.isSafeInteger(amount) ? amount : NaN;
+}
+
+async function verifySalaryChanges(changes: SalaryChange[], current: () => boolean) {
+    salaryStatus(AESI18n.t('Checking saved salaries...'));
+    const doc = await AESRead.fetchDocument('/action/enterprise/staffOverview', current);
+    if (!current()) throw new Error(AESI18n.t('The page changed.'));
+    const saved = new Map<string, HTMLInputElement | null>();
+    for (const action of doc.querySelectorAll<HTMLInputElement>('form input[name="action"][value="salary"]')) {
+        const input = action.form?.querySelector<HTMLInputElement>('input[name="amount"]');
+        if (!input) continue;
+        const {key} = salaryPosition(input);
+        saved.set(key, saved.has(key) ? null : input);
+    }
+
+    const details: string[] = [];
+    let matched = 0;
+    const verified = changes.map(({input, previous, target}) => {
+        const {key, label} = salaryPosition(input);
+        const field = saved.get(key);
+        const actual = readSalaryAmount(field?.defaultValue || '');
+        if (!field || !Number.isFinite(actual)) throw new Error(AESI18n.t('Salary rows could not be identified.'));
+        saved.delete(key);
+        return {input, previous, target, label, field, actual};
+    });
+    for (const {input, previous, target, label, field, actual} of verified) {
+        input.value = input.defaultValue = field.defaultValue;
+        submittedSalaryForms.delete(input.form!);
+        const values = {0: label, 1: target, 2: actual};
+        if (actual === target) {
+            matched++;
+        } else if (previous < actual && actual < target) {
+            details.push(AESI18n.t('{0}: requested {1} AS$, saved {2} AS$ (possible upper limit).', values));
+        } else if (previous > actual && actual > target) {
+            details.push(AESI18n.t('{0}: requested {1} AS$, saved {2} AS$ (possible lower limit).', values));
+        } else if (actual === previous) {
+            details.push(AESI18n.t('{0}: requested {1} AS$, salary stayed at {2} AS$.', values));
+        } else {
+            details.push(AESI18n.t('{0}: requested {1} AS$, saved {2} AS$.', values));
+        }
+    }
+    return {message: AESI18n.t('Saved salaries at target: {0}/{1}.', {0: matched, 1: changes.length}), details};
 }
 
 function salaryStatus(message: string, state = 'warning') {
@@ -482,16 +528,34 @@ function failSalaryUpdate(message: string, options: AESModel.SalaryUpdateOptions
     });
 }
 
-function finishSalaryUpdate(message: string | null, options: AESModel.SalaryUpdateOptions = {}, buttons: JQuery[] = []) {
-    options = options || {};
+function finishSalaryUpdate(changes: SalaryChange[], options: AESModel.SalaryUpdateOptions) {
     AES.updateSettings(function(currentSettings) {
         ensurePersonnelManagementSettings(currentSettings).auto = 0;
     }, function(finalSettings) {
         settings = finalSettings;
         const key = server + airline.id + 'personnelManagement';
         void (async () => {
-            const completed = await submitSalaryChanges(buttons);
-            if (!AES.isPageOwner()) return;
+            const current = AESRead.context();
+            await submitSalaryChanges(changes);
+            if (!current()) return;
+            if (changes.length) {
+                try {
+                    const result = await verifySalaryChanges(changes, current);
+                    salaryStatus(result.message, result.details.length ? 'warning' : 'good');
+                    for (const detail of result.details) {
+                        $('#aes-salary-status').append($('<div>').text(detail));
+                    }
+                    if (result.details.length) {
+                        setPersonnelManagementBusy(options.actionButton, false);
+                        return;
+                    }
+                } catch (error) {
+                    failSalaryUpdate(AESI18n.t('Could not confirm salary update: {0}', {0:String(error)}), options);
+                    return;
+                }
+            } else {
+                salaryStatus(AESI18n.t('All salaries are already at the target level.'), 'good');
+            }
             const stored = await chrome.storage.local.get(key);
             if (!AES.isPageOwner()) return;
             const today = AES.getServerDate();
@@ -503,7 +567,6 @@ function finishSalaryUpdate(message: string | null, options: AESModel.SalaryUpda
             if (!AES.isPageOwner()) return;
             updatePersonnelLastUpdate(data);
 
-            salaryStatus(message ? AESI18n.t(message) : AESI18n.t('Salary update completed: {0} positions submitted.', {0:completed}), 'good');
             setPersonnelManagementBusy(options.actionButton,false);
         })().catch(error => failSalaryUpdate(String(error),options));
     });

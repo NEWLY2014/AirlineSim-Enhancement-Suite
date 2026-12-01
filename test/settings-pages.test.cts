@@ -54,6 +54,7 @@ test('personnel applies percentage and absolute targets through salary forms onl
         } });
         let submissions = 0;
         p.w.fetch = async (url, options) => {
+            if (options.method === 'GET') return {ok:true,url,text:async()=>staff.replace('value="800"', 'value="'+target+'"')};
             assert.equal(options.method, 'POST');
             assert.equal(options.body.get('amount'), target);
             submissions++; return {ok:true,text:async()=>staff};
@@ -85,7 +86,8 @@ for (const { title, cell, type, value, target } of [
         settings: { personnelManagement: { type, value, auto: 0, alreadyUpdated: [] } }
     } });
     const amounts: string[] = [];
-    p.w.fetch = async (_url, options) => {
+    p.w.fetch = async (url, options) => {
+        if (options.method === 'GET') return {ok:true,url,text:async()=>html.replace('value="800"', 'value="'+target+'"')};
         amounts.push(options.body.get('amount'));
         return { ok: true, text: async () => html };
     };
@@ -250,17 +252,23 @@ test('step preview shows horizontal segments, rejects incomplete drafts and pres
 const staffBatch = staff.replace('</tbody>', '<tr><td>Cabin crew</td><td><form method="post" action="staffOverview"><input name="action" value="salary" type="hidden"><input name="amount" value="700"><button type="submit">Save salary</button></form></td><td>900 AS$</td></tr></tbody>');
 
 
-for(const value of [200,-200])test(`salary form queue dispatch accepts game limits without verification (${value}%)`,async t=>{
+for(const value of [200,-200])test(`salary readback flags possible game limits after all submissions (${value}%)`,async t=>{
     const key='paine42personnelManagement';
     const p=browser(t,{html:staffBatch,path:'/action/enterprise/staffOverview',data:{settings:{personnelManagement:{type:'perc',value}},[key]:{date:'20260901',pending:{targets:{old:123},inFlight:['old']}}}});
     const submitted: import("./support/fixtures.cts").VMValue[]=[],events: string[]=[];
     p.run(`AES.queuePage=async(url,kind)=>{window.salaryEvents.push(kind);return {expires:Date.now()+30000,dispatched:async()=>{},complete:async()=>window.salaryEvents.push('complete')}}`);
     p.w.salaryEvents=events;
     p.w.fetch=async(url,options)=>{
-        assert.equal(options.method,'POST','no verification GETs');
+        if(options.method==='GET'){
+            assert.deepEqual(events.filter(e=>e==='complete'),['complete','complete']);
+            assert.equal(options.cache,'no-store');
+            const saved = value > 0 ? 'value="1100"' : 'value="500"';
+            return {ok:true,url,text:async()=>staffBatch.replace('value="800"',saved)};
+        }
+        assert.equal(options.method,'POST');
         submitted.push(options.body.get('amount'));
         events.push('submit');
-        // The returned page can contain clamped wages; do not compare or retry.
+        // Individual write responses can contain stale rows.
         return {ok:true,text:async()=>staff.replace('value="800"','value="1100"')};
     };
     p.load('content_personnelManagement.js');
@@ -270,11 +278,40 @@ for(const value of [200,-200])test(`salary form queue dispatch accepts game limi
     const button=p.w.document.querySelector<HTMLButtonElement>('.aes-personnel-management-apply');button!.click();
     await until(()=>submitted.length===2&&!button!.disabled);
     assert.deepEqual(submitted,value===200?['3000','2700']:['-1000','-900']);
-    assert.equal(events.filter(event=>event==='complete').length,2);
-    assert.match(p.w.document.querySelector<HTMLElement>('#aes-salary-status')!.textContent,/completed: 2/);
-    assert.equal(p.saved[key].pending,undefined);
-    assert.equal(p.saved[key].date,'20260908');
+    assert.equal(events.filter(event=>event==='read').length,1);
+    assert.equal(events.filter(event=>event==='complete').length,3);
+    const status=p.w.document.querySelector<HTMLElement>('#aes-salary-status')!.textContent;
+    assert.match(status,/at target: 0\/2/);
+    assert.match(status,value>0?/Pilots: requested 3000 AS\$, saved 1100 AS\$ \(possible upper limit\)/:/Pilots: requested -1000 AS\$, saved 500 AS\$ \(possible lower limit\)/);
+    assert.deepEqual([...p.w.document.querySelectorAll<HTMLInputElement>('input[name="amount"]')].map(i=>i.value),value>0?['1100','700']:['500','700']);
+    assert.match(status,/Cabin crew: requested -?\d+ AS\$, salary stayed at 700 AS\$/);
+    assert.equal(p.saved[key].date,'20260901');
 });
+
+for (const failure of ['network', 'missing position', 'wrong airline']) {
+    test(`salary readback failure (${failure}) preserves the previous date and never replays writes`, async t => {
+        const key = 'paine42personnelManagement';
+        const p = browser(t, {html:staffBatch, path:'/action/enterprise/staffOverview', data:{
+            settings:{personnelManagement:{type:'absolute', value:50}}, [key]:{date:'20260901'}
+        }});
+        const methods: string[] = [];
+        p.w.fetch = async (url, options) => {
+            methods.push(options.method);
+            if (options.method === 'POST') return {ok:true, text:async()=>staffBatch};
+            if (failure === 'network') throw Error('Disconnected');
+            const html = failure === 'wrong airline' ? staffBatch.replace('"fixedEnterpriseId":42','"fixedEnterpriseId":17') : staff;
+            return {ok:true, url, text:async()=>html};
+        };
+        p.load('content_personnelManagement.js');
+        await until(()=>p.w.document.querySelector('.aes-personnel-management-apply'));
+        const apply = p.w.document.querySelector<HTMLButtonElement>('.aes-personnel-management-apply')!;
+        apply.click();
+        await until(()=>!apply.disabled);
+        assert.deepEqual(methods, ['POST','POST','GET']);
+        assert.match(p.w.document.querySelector('#aes-salary-status')!.textContent,/Could not confirm salary update/);
+        assert.equal(p.saved[key].date, '20260901');
+    });
+}
 
 test('salary queue rejection stops dispatch and restores the button',async t=>{
     const p=browser(t,{html:staffBatch,path:'/action/enterprise/staffOverview',data:{settings:{personnelManagement:{type:'absolute',value:50}}}});
@@ -289,7 +326,10 @@ test('salary queue rejection stops dispatch and restores the button',async t=>{
 
 test('a second salary adjustment can return to the original page salary',async t=>{
     const p=browser(t,{html:staff,path:'/action/enterprise/staffOverview',data:{settings:{personnelManagement:{type:'absolute',value:3}}}});
-    const amounts: import("./support/fixtures.cts").VMValue[]=[];p.w.fetch=async(url,options)=>{amounts.push(options.body.get('amount'));return {ok:true,text:async()=>staff};};
+    const amounts: import("./support/fixtures.cts").VMValue[]=[];p.w.fetch=async(url,options)=>{
+        if(options.method==='GET') return {ok:true,url,text:async()=>staff.replace('value="800"', 'value="'+amounts.at(-1)+'"')};
+        amounts.push(options.body.get('amount'));return {ok:true,text:async()=>staff};
+    };
     p.load('content_personnelManagement.js');await until(()=>p.w.document.querySelector<HTMLElement>('.aes-personnel-management-apply'));
     const button=p.w.document.querySelector<HTMLButtonElement>('.aes-personnel-management-apply');button!.click();
     await until(()=>amounts.length===1&&!button!.disabled);
@@ -385,14 +425,14 @@ test('salary overlaps independent positions but waits for all response bodies be
     const pending=new Promise(resolve=>{releaseBody=resolve;});
     p.run('AES.queuePage=async()=>window.salaryPermit()');
     p.w.salaryPermit=async()=>{permits++;return {expires:Date.now()+30000,dispatched:async()=>{},complete:async()=>{},cancel:async()=>{}};};
-    p.w.fetch=async()=>{const index=++submissions;return {ok:true,text:async()=>{if(index===1)await pending;return staff;}};};
+    p.w.fetch=async(url,options)=>{if(options.method==='GET')return {ok:true,url,text:async()=>staffBatch};const index=++submissions;return {ok:true,text:async()=>{if(index===1)await pending;return staff;}};};
     p.load('content_personnelManagement.js');await until(()=>p.w.document.querySelector<HTMLElement>('.aes-personnel-management-apply'));
     const button=p.w.document.querySelector<HTMLButtonElement>('.aes-personnel-management-apply');button!.click();
     await until(()=>submissions===2);await new Promise(resolve=>setTimeout(resolve,30));
     assert.equal(permits,2);assert.equal(button!.disabled,true);
     assert.equal(p.saved.paine42personnelManagement,undefined);
     assert.match(p.w.document.querySelector<HTMLElement>('#aes-salary-status')!.textContent,/1\/2/);
-    releaseBody!();await until(()=>submissions===2&&!button!.disabled);assert.equal(permits,2);
+    releaseBody!();await until(()=>submissions===2&&!button!.disabled);assert.equal(permits,3);
 });
 
 for(const status of [200,429])test(`salary error page (${status}) pauses all tabs and drains active writes`,async t=>{

@@ -23,14 +23,15 @@
     interface State { jobs: Job[]; next: number; backoff?: number; lastFailure?: number; cooldownUntil?: number }
     let serial: Promise<unknown> = Promise.resolve();
     const record = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
-    function allowed(url: unknown, kind: Kind): url is string {
+    function allowed(url: unknown, kind: Kind, sourceUrl: string | undefined): url is string {
         if (typeof url !== 'string') return false;
         try {
             const u = new URL(url);
             if (u.protocol !== 'https:' || !u.hostname.endsWith('.airlinesim.aero') || u.username || u.password || u.port) return false;
-            if (kind === 'read') return (u.pathname === '/action/info/flight' && /^\d+$/.test(u.searchParams.get('id') || '') && [...u.searchParams.keys()].every(k => k === 'id')) ||
+            const staff = u.pathname === '/action/enterprise/staffOverview' && !u.search && !u.hash;
+            if (kind === 'read') return (staff && sourceUrl === url) || (u.pathname === '/action/info/flight' && /^\d+$/.test(u.searchParams.get('id') || '') && [...u.searchParams.keys()].every(k => k === 'id')) ||
                 (/^\/app\/info\/enterprises\/\d+$/.test(u.pathname) && ['0','2','3'].includes(u.searchParams.get('tab') || '') && [...u.searchParams.keys()].every(k => k === 'tab'));
-            if (kind === 'salary') return u.pathname === '/action/enterprise/staffOverview' && !u.search && !u.hash;
+            if (kind === 'salary') return staff;
             if (kind === 'price') return /^\/app\/com\/inventory\//.test(u.pathname);
             return /^\/app\/com\/inventory\//.test(u.pathname) || /^\/app\/fleets\/aircraft\/[^/]+\/[01]/.test(u.pathname) ||
                 /^\/app\/info\/enterprises\//.test(u.pathname) || (u.pathname === '/action/info/flight' && u.searchParams.has('id'));
@@ -183,7 +184,7 @@
             if (job && (job.source !== source || job.document !== doc)) return {ok:false,error:'Queue request owner mismatch.'};
             if (message.op === 'enqueue' && !job) {
                 const kind = message.kind;
-                if ((kind !== 'open' && kind !== 'price' && kind !== 'navigate' && kind !== 'read' && kind !== 'salary') || !allowed(message.url, kind) ||
+                if ((kind !== 'open' && kind !== 'price' && kind !== 'navigate' && kind !== 'read' && kind !== 'salary') || !allowed(message.url, kind, sender.url) ||
                     !sender.url || new URL(sender.url).origin !== new URL(message.url).origin ||
                     ((kind === 'price' || kind === 'salary') && sender.url !== message.url)) return {ok:false,error:'Unsupported queue destination.'};
                 if (s.jobs.filter(j => j.state === 'queued').length >= 200) return {ok:false,error:'The page queue is full. Try again later.'};

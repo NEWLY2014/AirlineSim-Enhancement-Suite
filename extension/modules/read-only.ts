@@ -45,7 +45,8 @@ class AESRead {
         const url = new URL(input, location.href);
         const readFlight = url.pathname === '/action/info/flight' && /^\d+$/.test(url.searchParams.get('id') || '') && [...url.searchParams.keys()].every(k => k === 'id');
         const readEnterprise = /^\/app\/info\/enterprises\/\d+$/.test(url.pathname) && ['0','2','3'].includes(url.searchParams.get('tab') || '') && [...url.searchParams.keys()].every(k => k === 'tab');
-        if (url.origin !== location.origin || url.username || url.password || url.hash || (!readFlight && !readEnterprise)) throw new Error(AESI18n.t("Unsupported read-only page."));
+        const readStaff = url.pathname === '/action/enterprise/staffOverview' && !url.search && !url.hash && url.href === location.href;
+        if (url.origin !== location.origin || url.username || url.password || url.hash || (!readFlight && !readEnterprise && !readStaff)) throw new Error(AESI18n.t("Unsupported read-only page."));
         if (!current()) throw new Error(AESI18n.t("The requesting page or airline changed."));
         const owner = String(AES.getCurrentAirline().id);
         const slot = await AES.queuePage(url.href, 'read', current);
@@ -58,7 +59,7 @@ class AESRead {
         window.addEventListener('pagehide', abort, {once:true});
         try {
             if (!current() || Date.now() >= (slot.expires || 0)) throw new Error(AESI18n.t("Read request expired or page changed."));
-            const response = await fetch(url.href, {method:'GET', credentials:'same-origin', signal:controller.signal});
+            const response = await fetch(url.href, {method:'GET', credentials:'same-origin', cache:readStaff ? 'no-store' : 'default', signal:controller.signal});
             await AES.checkServerResponse(response);
             const returned = new URL(response.url);
             const path = (u: URL) => u.pathname.replace(/;[^/]+/g,'');

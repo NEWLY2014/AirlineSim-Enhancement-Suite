@@ -21,7 +21,7 @@ for(const fast of [true,false])test(`salary submissions finish the table without
     execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(profile,'key.pem'),'-out',join(profile,'cert.pem'),'-days','1','-subj','/CN=paine.airlinesim.aero'],{stdio:'ignore'});
     const amounts=[800,700],requests: {id: number; amount: number}[]=[],responses: (ServerResponse<IncomingMessage>&{ req: IncomingMessage; })[]=[];
 
-    let overlappingRequests=false;
+    let overlappingRequests=false, overviewReads=0;
     const render=()=>`<!doctype html><script>window.frontendSettings = {"fixedEnterpriseId":42,"server":{"time":"2026-09-08T00:00:00Z"}};</script>
     <div id="header"><div><button aria-haspopup="menu"><span class="_name_test">AES Airlines</span></button><div role="menubar"></div></div></div>
     <div class="bootstrap container-fluid"><h1>Employee Overview</h1><table>
@@ -42,6 +42,7 @@ for(const fast of [true,false])test(`salary submissions finish the table without
             for(const pending of responses.splice(0)){pending.writeHead(200,{'Content-Type':'text/html'});pending.end(render());}
             return;
         }
+        if(req.url==='/action/enterprise/staffOverview') overviewReads++;
         res.writeHead(200,{'Content-Type':'text/html'});res.end(render());
     });
     await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -75,10 +76,15 @@ for(const fast of [true,false])test(`salary submissions finish the table without
     assert.equal(dispatches.length,2);
     assert.ok(dispatches[1]-dispatches[0]>=55, `shared queue must pace form dispatch: ${dispatches[1]-dispatches[0]} ms`);
     if(!fast) assert.ok(overlappingRequests,'independent positions must overlap');
-    assert.match(await page.locator('#aes-salary-status').innerText(),/completed: 2/);
+    const status=await page.locator('#aes-salary-status').innerText();
+    assert.match(status,/at target: 0\/2/);
+    assert.match(status,/Cabin crew: requested 2700 AS\$, saved 1100 AS\$ \(possible upper limit\)/);
+    assert.match(status,/Pilots: requested 3000 AS\$, saved 1100 AS\$ \(possible upper limit\)/);
+    assert.equal(overviewReads,2);
+    assert.deepEqual(await page.locator('input[name="amount"]').evaluateAll(inputs=>inputs.map(input=>(input as HTMLInputElement).value)),['1100','1100']);
     assert.deepEqual(amounts,[1100,1100]);
     assert.equal(navigations,1,'salary responses must not replace the submitting page');
     const record=await worker.evaluate(async()=>(await chrome.storage.local.get<import('../support/fixtures.cts').FixtureData>('paine42personnelManagement')).paine42personnelManagement);
-    assert.equal(record.date,'20260908');assert.equal(record.pending,undefined);
+    assert.equal(record,undefined,'a possible salary limit keeps the previous update date');
     assert.doesNotMatch(await page.locator('#aes-personnel-management-last-update').innerText(),/awaiting|Updating/);
 });

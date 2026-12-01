@@ -110,14 +110,16 @@ separate installed AES copy. The server's actual rate limits are not published o
 verified; these safeguards cannot guarantee that the server never rejects a request.
 
 Salary adjustments POST the game's form fields (including the submitter), once per
-affected form, using current-page fetch. Each response body is consumed and checked
-for server errors before releasing the queue slot or dispatching the next form.
-Responses cannot navigate away and interrupt the remaining positions. The first
-transport, HTTP or recognized error-page failure stops the remaining salary batch.
-AES does not read wages back or retry writes; game salary limits remain the
-server's responsibility. The recorded update time represents an adjustment attempt,
-not verified persistence. Legacy pending journals no longer resume submissions and
-are removed by the next adjustment.
+affected form, using current-page fetch. Up to five positions can submit concurrently.
+A transport, HTTP or recognized error-page failure stops the remaining submissions.
+Once all responses finish successfully, AES requests a fresh Employee Overview
+through the shared queue and displays the saved next-week salary for each submitted
+position. The status shows requested and saved amounts for differences and flags
+a possible upper or lower limit when the saved salary moves toward the requested
+amount and stops short. A salary that stays at its previous value is shown as unchanged.
+The update date advances when every submitted salary matches its target.
+A difference or a failed read keeps the previous date.
+Verification never resubmits a salary.
 
 ## Localization checks
 
