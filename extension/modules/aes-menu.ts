@@ -32,9 +32,12 @@ class AESMenu {
             if (event.target instanceof Node && !this.#container.contains(event.target)) this.#setOpen(false);
         };
         this.#onKeydown = (event: KeyboardEvent) => {
+            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k' && !this.#menu.hidden) {
+                this.#setOpen(false);
+            }
             if (event.key === 'Escape' && !this.#menu.hidden) {
                 this.#setOpen(false);
-                this.#button.focus();
+                if (!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) this.#button.focus();
             }
         };
         this.#menu.addEventListener('click', () => this.#setOpen(false));
@@ -136,10 +139,10 @@ class AESMenu {
         },{
             label: AESI18n.t("About AES"),
             icon: { className: "fa-info" },
-            data: {
-                toggle: "modal",
-                target: "#aes-about-dialog"
-            }
+            action: () => document.dispatchEvent(new CustomEvent('aes:show-about'))
+        },{
+            label: AESI18n.t("Release notes for v{0}", {0: chrome.runtime.getManifest().version_name || chrome.runtime.getManifest().version}),
+            action: () => document.dispatchEvent(new CustomEvent('aes:show-release-notes'))
         }]
         for (const item of content) {
             let menuItem = this.#createMenuItem(item)
@@ -178,7 +181,8 @@ class AESMenu {
         if (content.icon && icon) {
             icon.className = `fa ${content.icon.className}`
         }
-        if (content.data?.toggle) {
+        if (content.action) {
+            const action = content.action;
             const button: HTMLElement = document.createElement(this.#legacy ? "a" : "button")
             if (this.#legacy) {
                 button.setAttribute("href", "#")
@@ -194,7 +198,7 @@ class AESMenu {
             button.append(content.label || "")
             button.addEventListener('click', event => {
                 event.preventDefault();
-                document.dispatchEvent(new CustomEvent('aes:show-about'));
+                action();
             });
             menuItemContent = button
         }
@@ -252,10 +256,7 @@ AES.runContentScript("module:aes-menu", function() {
             document.querySelector("#as-navbar-main-collapse .navbar-nav > li:last-child") ||
             document.querySelector(".as-navbar-main .navbar-nav > li:nth-child(5)") ||
             document.querySelector(".as-navbar-main .navbar-nav > li:last-child") ||
-            document.querySelector('#header [role="menubar"]') ||
-            ((location.pathname === '/ui' || location.pathname.startsWith('/ui/'))
-                ? document.querySelector('#root button[aria-haspopup="menu"] ~ [role="menubar"]')
-                : null)
+            AES.getGameMenubar()
     }
 
     function ensureAESMenu() {

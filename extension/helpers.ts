@@ -142,16 +142,21 @@ class AES {
     }
 
 
-    // The new header is rendered asynchronously and uses CSS modules. Match the
-    // semantic class prefix, never the generated hash or Base UI element IDs.
+    static getGameMenubar() {
+        return document.querySelector('#header [role="menubar"], #root [class^="_enterprise_"] > [role="menubar"], #root button[aria-haspopup="menu"] ~ [role="menubar"]');
+    }
+
     static getNavbarAirline() {
-        const menu = document.querySelector('#header [role="menubar"]');
-        const selector = menu?.parentElement?.querySelector('button[aria-haspopup="menu"]');
-        const text = (prefix: string) => Array.from(selector?.querySelectorAll('span') || [])
+        // Both generations put the selected enterprise immediately before the
+        // menubar. Switcher entries, search results and profile links are outside it.
+        const enterprise = AES.getGameMenubar()?.previousElementSibling;
+        const dashboard = enterprise?.querySelector('a[href="/app/enterprise/dashboard"]')?.cloneNode(true) as Element | undefined;
+        dashboard?.querySelectorAll('[class^="_visuallyHidden_"], .sr-only').forEach(label => label.remove());
+        const text = (prefix: string) => Array.from(enterprise?.querySelectorAll('span') || [])
             .find(element => Array.from(element.classList).some(name => name.startsWith(prefix)))
             ?.textContent.trim() || '';
         return {
-            displayName: text('_name_') || $('.as-navbar-main .dropdown > a.name span').first().text().trim() ||
+            displayName: dashboard?.textContent.trim() || text('_name_') || $('.as-navbar-main .dropdown > a.name span').first().text().trim() ||
                 $('.as-navbar-main .dropdown > a.name').first().text().trim(),
             code: text('_code_')
         };
@@ -165,6 +170,13 @@ class AES {
     static getEnterpriseHeading() {
         const tabs = document.querySelector('.nav-tabs');
         return tabs?.parentElement?.parentElement?.querySelector('h2') || null;
+    }
+
+    static getGameTheme(): 'classic' | 'light' | 'dark' {
+        const active = document.documentElement.dataset.theme;
+        if (active === 'classic' || active === 'light' || active === 'dark') return active;
+        const fallback = AES.getFrontendSettings().theme;
+        return fallback === 'classic' || fallback === 'light' ? fallback : 'dark';
     }
 
     // Content scripts cannot read page-world globals directly. Parse only JSON
@@ -365,7 +377,6 @@ class AES {
             new URL(window.location.href).searchParams.get('select');
         const hasSelectedAirlineId = /^\d+$/.test(String(selectedAirlineId || ''));
         let id = hasSelectedAirlineId ? String(selectedAirlineId) : (data?.id || null);
-        let code = navbar.code || data?.code || '';
 
         if (!hasSelectedAirlineId) {
             const normalizedDisplayName = displayName.replace(/\s+/g, ' ').trim();
@@ -393,6 +404,9 @@ class AES {
             }
         }
 
+        // A custom logo hides the code. Reuse the lookup only for the same owner.
+        const changedOwner = !!(id && data?.id && data.id !== id);
+        const code = navbar.code || (!changedOwner && data?.code) || '';
         if (name && (!data || (id && data.id !== id) || (code && data.code !== code))) {
             if (typeof serverAirlinesData[name] !== 'object' || serverAirlinesData[name] === null) {
                 serverAirlinesData[name] = {};
@@ -400,9 +414,7 @@ class AES {
             if (id) {
                 serverAirlinesData[name].id = id;
             }
-            if (code) {
-                serverAirlinesData[name].code = code;
-            }
+            if (code || changedOwner) serverAirlinesData[name].code = code;
             AES.#cacheAirlineLookup(serverKey, serverAirlinesData);
         }
 
@@ -852,7 +864,7 @@ class AES {
 
     static #errorDocumentReported = false;
     static pauseOnServerErrorDocument(): boolean {
-        if (!AESGamePage.isErrorDocument(document)) return false;
+        if (!AESGamePage.isServerErrorDocument(document)) return AESGamePage.navigationStatus(document) >= 400;
         if (!AES.#errorDocumentReported) {
             AES.#errorDocumentReported = true;
             void AES.pausePageQueue().catch(console.error);
@@ -870,7 +882,9 @@ class AES {
     }
 
     static async checkServerResponse(response: Response, doc?: Document) {
-        if (response.status === 429 || response.status >= 500 || (doc && AESGamePage.hasResponseError(doc))) {
+        const missingPage = doc && response.ok && AESGamePage.missingPageMessage(doc);
+        if (missingPage) throw new Error(missingPage);
+        if (response.status === 429 || response.status >= 500 || (response.ok && doc && AESGamePage.hasResponseError(doc))) {
             await AES.pausePageQueue(response.headers?.get('Retry-After'));
             if (response.ok) throw new Error(AESI18n.t('The server returned an error page. Automatic requests are paused. Please try again later.'));
         }

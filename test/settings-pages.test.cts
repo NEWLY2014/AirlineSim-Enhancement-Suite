@@ -349,6 +349,32 @@ for (const failure of ['network', 'missing position', 'wrong airline']) {
     });
 }
 
+for (const reason of ['login', 'wrong airline', 'localized error', 'missing table']) {
+    test('salary POST stops on a 200 response containing ' + reason, async t => {
+        const key = 'paine42personnelManagement';
+        const p = browser(t, {html:staff, path:'/action/enterprise/staffOverview', data:{
+            settings:{personnelManagement:{type:'absolute',value:20}}, [key]:{date:'20260901'}
+        }});
+        const html = reason === 'wrong airline' ? staff.replace('"fixedEnterpriseId":42','"fixedEnterpriseId":17')
+            : reason === 'localized error' ? staff + '<div class="feedbackPanelERROR">Salaire refusé</div>'
+            : header;
+        const methods: string[] = [];
+        p.w.fetch = async (url, options) => {
+            methods.push(options.method);
+            return {ok:true, status:200, redirected:reason === 'login',
+                url:reason === 'login' ? 'https://airlinesim.aero/auth/login' : url, text:async()=>html};
+        };
+        p.load('content_personnelManagement.js');
+        await until(()=>p.w.document.querySelector('.aes-personnel-management-apply'));
+        const apply = p.w.document.querySelector<HTMLButtonElement>('.aes-personnel-management-apply')!;
+        apply.click();
+        await until(()=>!apply.disabled);
+        assert.match(p.w.document.querySelector('#aes-salary-status')!.textContent, /stopped: 0\/1/);
+        assert.deepEqual(methods, ['POST']);
+        assert.equal(p.saved[key].date, '20260901');
+    });
+}
+
 test('salary queue rejection stops dispatch and restores the button',async t=>{
     const p=browser(t,{html:staffBatch,path:'/action/enterprise/staffOverview',data:{settings:{personnelManagement:{type:'absolute',value:50}}}});
     p.run(`AES.queuePage=async()=>{throw Error('queue unavailable')}`);

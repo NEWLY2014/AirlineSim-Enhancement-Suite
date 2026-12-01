@@ -185,3 +185,17 @@ test('ordinary headings and local notices keep the document available while expl
     assert.deepEqual(check('<title>429 Too Many Requests</title>'),[true,true]);
     assert.deepEqual(check('<h1>Header</h1><main><h1>请求过于频繁</h1></main>'),[true,true]);
 });
+
+test('a Gen-3 missing page cancels the read without pausing other tabs; the DS empty state is valid',async t=>{
+    const p=page(t), send=p.w.chrome.runtime.sendMessage, messages: VMValue[]=[];
+    p.w.chrome.runtime.sendMessage=(m,cb)=>{messages.push(m);return send!(m,cb);};
+    const state=(title:string)=>'<div id="root"><div role="status"><p class="_title_fixture">'+title+'</p></div></div>';
+    p.w.fetch=async url=>respond(url,state('Page not found'));
+    await assert.rejects(p.run("AESRead.fetchDocument('/action/info/flight?id=1')"),/Page not found/);
+    p.w.fetch=async()=>({ok:false,status:403});
+    await assert.rejects(p.run("AESRead.fetchDocument('/action/info/flight?id=1')"),/403/);
+    assert.equal(messages.filter(m=>m.op==='cancel').length,2);
+    assert.equal(messages.filter(m=>m.op==='cooldown').length,0);
+    p.w.content=state('Where to?');
+    assert.equal(p.run("AESGamePage.isErrorDocument(new DOMParser().parseFromString(window.content,'text/html'))"),false);
+});

@@ -70,7 +70,10 @@ The possible values for `type` are:
 ## Browser smoke test
 
 After installing dependencies, run `npx playwright install chromium` once, then
-`npm run test:browser`. This loads the generated extension in an isolated Chromium
+`npm run test:browser`. The command first checks that the local HTTPS fixtures
+can bind to loopback and that both Playwright browser executables can open a page.
+If either check fails, the command exits before starting the test suite.
+The suite loads the generated extension in an isolated Chromium
 profile, checks its service worker, storage backup, options opening, dashboard
 injection and paced batch navigation/price submissions. Test hostnames resolve to
 a local HTTPS fixture server, including tabs opened by the extension. The test

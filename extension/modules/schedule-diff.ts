@@ -108,7 +108,7 @@ namespace AESScheduleDiff {
         activeDialog?.remove();
         const items=captures(raw);
         const dialog=$(AESI18n.html('<dialog class="aes-schedule-diff" aria-label="Schedule changes"></dialog>'));
-        const theme=AES.getFrontendSettings().theme;
+        const theme=AES.getGameTheme();
         dialog.attr('lang',AESI18n.locale());
         dialog.attr('data-theme',theme==='light' || theme==='classic' ? 'light' : 'dark');
         const close=$(AESI18n.html('<button type="button" class="btn btn-default">Close</button>'));

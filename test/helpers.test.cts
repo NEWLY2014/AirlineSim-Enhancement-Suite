@@ -8,6 +8,7 @@ const { JSDOM } = (require('jsdom') as typeof import('jsdom'));
 const {coordinator,sender} = (require('./support/coordinator.cts') as import('./support/coordinator.cts').API);
 const source = (file: string) => readFileSync(`${__dirname}/../build/extension/${file}`, 'utf8');
 const header = `<div id="header"><div><button aria-haspopup="menu"><div><span class="_code_newhash_19">AES</span></div><div><span class="_name_newhash_46">AES Airlines</span><span>10,000,000 AS$</span></div></button><div role="menubar"><button role="menuitem">Airline</button></div></div></div>`;
+const gen3Header = readFileSync(`${__dirname}/fixtures/gen3-enterprise-header.html`, 'utf8');
 const settings = `<script>window.frontendSettings = {"fixedEnterpriseId":13150,"theme":"dark","server":{"time":"2026-09-08T00:43:12.858Z"}};</script>`;
 const overview = `<div class="bootstrap container-fluid"><h1>Enterprises</h1><div><h2><span>Acacia Air</span></h2><div class="as-panel"><ul class="nav-tabs"><li class="tab0 active"><a href="./12685?tab=0">Overview</a></li><li><a href="./12685?tab=2">Facts and Figures</a></li></ul><div class="as-table-well"><table><tbody><tr><td>Name</td><td>Acacia Air</td></tr><tr><td>Code</td><td>YY</td></tr></tbody></table></div></div></div></div>`;
 function page(html: string, path = '/app/info/enterprises/12685?tab=0') {
@@ -114,7 +115,7 @@ test('stable release dialog includes the complete Changelog since the previous s
 });
 
 test('new header separates controlled airline from viewed competitor without a cache', () => {
-    const p = page(settings + header + overview);
+    const p = page(settings + '<div id="header">' + gen3Header + '</div>' + overview);
     assert.equal(p.aes.getCurrentAirline().id, '13150');
     assert.equal(p.aes.getCurrentAirline().displayName, 'AES Airlines');
     assert.equal(p.aes.getCurrentAirline().code, 'AES');
@@ -124,6 +125,22 @@ test('new header separates controlled airline from viewed competitor without a c
     assert.equal(p.aes.getServerDate().date, '20260908');
     assert.equal(p.aes.getServerDate().time, '00:43 UTC');
     p.close();
+});
+test('Gen-3 custom logo and switcher results preserve the controlled airline', t => {
+    const p = page(settings + '<div id="root">' + gen3Header + '</div>' + overview);
+    t.after(() => p.close());
+    const doc = p.w.document;
+    doc.querySelector('[aria-label="Edit brand"]')!.innerHTML = '<img alt="Brand">';
+    doc.body.insertAdjacentHTML('afterbegin','<div role="menu"><a href="/app/enterprise/dashboard?select=999">Other Air</a></div>');
+    p.w.localStorage.setItem('paine_airlinesData', JSON.stringify({AES_Airlines:{id:'13150',code:'AES'}}));
+    assert.equal(p.aes.getCurrentAirline().name, 'AES_Airlines');
+    assert.equal(p.aes.getCurrentAirline().code, 'AES');
+    assert.equal(p.aes.getCurrentAirline().id, '13150');
+    p.w.localStorage.setItem('paine_airlinesData', JSON.stringify({AES_Airlines:{id:'999',code:'OLD'}}));
+    assert.equal(p.aes.getCurrentAirline().code, '');
+    assert.equal(p.aes.getCurrentAirline().code, '');
+    doc.querySelector('._info_fixture')!.innerHTML = '<span class="_nameEmpty_fixture">no airline selected</span>';
+    assert.equal(p.aes.getCurrentAirline().displayName, '');
 });
 test('operational pages use current airline, never title or unrelated links', () => {
     const p = page(settings + header + '<title>Inventory</title><a href="/app/info/enterprises/999">Other airline</a>', '/app/com/inventory/123');
@@ -444,4 +461,44 @@ test('a slow native target can recover after its startup warning, exactly once',
     p.w.document.body.insertAdjacentHTML('beforeend','<main id="slow"></main>');
     await pause(5);
     assert.equal(starts, 1);
+});
+
+test('Gen-3 dialogs follow the active theme including changes after hydration', t => {
+    const p = page(settings);
+    t.after(() => p.close());
+    for (const theme of ['light', 'classic', 'dark']) {
+        p.w.document.documentElement.dataset.theme = theme;
+        assert.equal(p.aes.getGameTheme(), theme);
+    }
+    delete p.w.document.documentElement.dataset.theme;
+    assert.equal(p.aes.getGameTheme(), 'dark');
+});
+
+test('DS search mounts shared tools after hydration and header replacement', async t => {
+    const {browser, until} = require('./support/browser.cts') as import('./support/browser.cts').API;
+    const p = browser(t, {
+        path:'/distribution-system/trips',
+        html:'<html lang="de" data-theme="light"><body><div id="root"></div></body></html>',
+        data:{aesLanguage:'en', aesReleaseNotesSeenVersion:'0.8.13'}
+    });
+    p.load('modules/aes-menu.js');
+    p.load('modules/release-notes.js');
+    const d = p.w.document, root = d.getElementById('root')!;
+    const toggle = () => d.querySelector<HTMLButtonElement>('#aes-menu .dropdown-toggle')!;
+    for (let mount = 0; mount < 2; mount++) {
+        root.innerHTML = gen3Header;
+        await until(toggle);
+        assert.equal(d.querySelectorAll('#aes-menu').length, 1);
+        toggle().click();
+        const shortcut = new p.w.KeyboardEvent('keydown', {key:'k', ctrlKey:true, bubbles:true, cancelable:true});
+        d.dispatchEvent(shortcut);
+        assert.equal(shortcut.defaultPrevented, false);
+        assert.equal(toggle().getAttribute('aria-expanded'), 'false');
+    }
+    toggle().click();
+    Array.from(d.querySelectorAll<HTMLButtonElement>('#aes-menu-items button'))
+        .find(button => button.textContent.includes('Release notes'))!.click();
+    await until(() => d.querySelector('#aes-release-notes-dialog[open]'));
+    assert.ok(d.querySelector('#aes-release-notes-dialog.aes-release-notes-theme-light'));
+    assert.equal(p.saved.aesGameLanguage, 'de');
 });

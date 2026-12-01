@@ -95,6 +95,6 @@ declare namespace AESModel {
         href?: string;
         newWindow?: boolean;
         icon?: { className: string };
-        data?: { toggle: string; target: string };
+        action?: () => void;
     }
 }

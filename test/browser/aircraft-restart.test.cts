@@ -47,6 +47,8 @@ test('fleet profit, flight extraction and planner survive a Chromium restart wit
             });
         }
         const page = await context.newPage();
+        page.on('console', msg => { if (msg.type() === 'error') t.diagnostic(msg.text()); });
+        page.on('pageerror', error => t.diagnostic(error.message));
         for (const full of restart ? [false, true] : [false]) {
             if (full) {
                 await page.goto(host + '/fixture');
@@ -65,7 +67,12 @@ test('fleet profit, flight extraction and planner survive a Chromium restart wit
                     }
                     const scenario = `restart=${restart}, full=${full}, delayed header=${late}, ${path}`;
                     if (path === flights) {
-                        await expect(page.locator('.aes-aircraft-flights-extract-btn'), scenario).toHaveCount(2);
+                        try {
+                            await expect(page.locator('.aes-aircraft-flights-extract-btn'), scenario).toHaveCount(2);
+                        } catch (error) {
+                            t.diagnostic(await page.locator('body').innerText());
+                            throw error;
+                        }
                         await expect(page.locator('#aircraft-flight-instances-table .aes-aircraft-flights-extra-cell').first(), scenario).toContainText('731');
                     } else if (path === fleet) {
                         await expect(page.locator('.aes-fleet-extra-cell .good').last(), scenario).toHaveText('731');

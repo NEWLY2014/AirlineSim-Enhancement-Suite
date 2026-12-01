@@ -8,7 +8,7 @@ async function pageFor(t: TestContext){
     const page=await browser.newPage();
     await page.setContent('<button id="trigger">Open</button><button id="background">Background action</button>');
     await page.addScriptTag({path:'build/extension/js/vendor/jquery-4.0.0.min.js'});
-    await page.addScriptTag({content:`window.AES={yieldToPage(){return window.scheduler?.postTask ? window.scheduler.postTask(()=>{},{priority:'background'}) : window.scheduler?.yield ? window.scheduler.yield() : new Promise(resolve=>setTimeout(resolve,0))},isContextActive(){return true},runContentScript(){},setElementLanguage(){},getFrontendSettings(){return {theme:window.theme || 'dark'}},compareVersions(a,b){return a.localeCompare(b,undefined,{numeric:true})}};window.chrome={runtime:{getURL(p){return p},sendMessage(message,cb){window.saved=message.values;cb({ok:true})}},storage:{local:{}}};`});
+    await page.addScriptTag({content:`window.AES={yieldToPage(){return window.scheduler?.postTask ? window.scheduler.postTask(()=>{},{priority:'background'}) : window.scheduler?.yield ? window.scheduler.yield() : new Promise(resolve=>setTimeout(resolve,0))},isContextActive(){return true},runContentScript(){},setElementLanguage(){},getGameTheme(){return window.theme || 'dark'},compareVersions(a,b){return a.localeCompare(b,undefined,{numeric:true})}};window.chrome={runtime:{getURL(p){return p},sendMessage(message,cb){window.saved=message.values;cb({ok:true})}},storage:{local:{}}};`});
     await page.addScriptTag({path:'build/extension/modules/storage-client.js'});
     await page.addScriptTag({path:'build/extension/modules/i18n-data.js'});
     await page.addScriptTag({path:'build/extension/modules/i18n.js'});
@@ -30,7 +30,7 @@ test('release notes isolate background focus and restore the opener after Escape
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#aes-release-notes-dialog').count(),0);
     assert.equal(await page.evaluate(()=>document.activeElement!.id),'trigger');
-    assert.equal(await page.evaluate(()=>saved.aesReleaseNotesSeenVersion),'0.9.3');
+    await page.waitForFunction(() => window.saved?.aesReleaseNotesSeenVersion === '0.9.3');
 });
 
 test('schedule comparison follows the game theme independently of system colors',async t=>{

@@ -12,7 +12,7 @@ const connected = {
 const noReply = 'No reply from this tab. Open your airline’s Dashboard, check AES site access and reload the page.';
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 
-function openPopup(t: TestContext, respond: () => Promise<unknown>) {
+function openPopup(t: TestContext, respond: () => Promise<unknown>, path = '/app/enterprise/dashboard') {
     const p = browser(t, { html: source('popup.html'), helpers: false, data: {aesLanguage: 'en'} });
     p.w.chrome.runtime.getManifest = () => ({version: '1.2.3', version_name: version});
     const probes: Array<{tabId: number; type: string; frameId: number}> = [];
@@ -20,7 +20,7 @@ function openPopup(t: TestContext, respond: () => Promise<unknown>) {
     Object.assign(p.w.chrome, {tabs: {
         async query() {
             queries++;
-            return [{id: 17, url: 'https://paine.airlinesim.aero/app/enterprise/dashboard'}];
+            return [{id: 17, url: 'https://paine.airlinesim.aero' + path}];
         },
         sendMessage(tabId: number, message: {type: string}, options: {frameId: number}) {
             probes.push({tabId, type: message.type, frameId: options.frameId});
@@ -96,4 +96,11 @@ test('popup reports no reply when the tab messaging promise never settles before
     assert.equal(popup.status(), noReply);
     assert.equal(popup.probes.length, 1);
     assert.equal(popup.timers.size, 0);
+});
+
+test('popup reports the mounted menu on the v6.14 DS search route', async t => {
+    const popup = openPopup(t, async () => connected, '/distribution-system/trips');
+    await flush();
+    assert.equal(popup.status(), 'Connected. The AES menu is present.');
+    assert.equal(popup.probes.length, 1);
 });

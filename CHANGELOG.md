@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.4-beta] - 2026-12-01
+
+AES supports the AirlineSim 6.14 header and Distribution System search.
+
+### Changed
+
+- Open AES from the Gen-3 header or the Distribution System search page. The menu fits narrow screens and gives way to the game's search shortcut.
+- Open release notes from the AES menu. Release notes and schedule comparisons follow the active game theme.
+- Check the active tab's AES connection and menu status from the extension toolbar.
+- Identical schedule captures share storage. Backups retain historical data and verify large restores.
+
+### Fixed
+
+- Recognize the active airline when its name links to the Dashboard or a custom logo replaces its code.
+- Verify saved salaries against the staff overview and report rejected adjustments or a change of airline.
+- Preserve newer flight plan templates and restored records when an older tab tries to delete them.
+
 ## [0.9.3] - 2026-11-28
 
 This update restores fleet and aircraft tools after a browser restart and supports the updated ASX salary page.
@@ -587,6 +604,7 @@ for pointing it out).
 _First release._
 
 [Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...HEAD
+[0.9.4-beta]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...v0.9.4-beta
 [0.9.3]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.0...v0.9.1

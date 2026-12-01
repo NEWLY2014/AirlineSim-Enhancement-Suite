@@ -69,7 +69,7 @@ for(const fast of [true,false])test(`salary submissions finish the table without
     await assert.doesNotReject(async()=>{
         const end=Date.now()+8000;
         while(requests.length<2 && Date.now()<end)await new Promise(r=>setTimeout(r,20));
-        assert.equal(requests.length,2,'one click must dispatch every position even when the first response is immediate');
+        assert.equal(requests.length,2,'salary dispatches: '+dispatches.length+'; page status: '+await page.locator('#aes-salary-status').innerText());
     });
     await page.locator('.aes-personnel-management-apply:not([disabled])').waitFor();
     assert.deepEqual(requests,[{id:0,amount:3000},{id:1,amount:2700}]);

@@ -1,12 +1,12 @@
 {
   "name": "airlinesim-enhancement-suite",
-  "version": "0.9.3",
+  "version": "0.9.4-beta",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tools.json --noEmit",
     "build": "node scripts/build-extension.cts",
     "test": "npm run build && node --test test/*.test.cts",
     "package": "scripts/package-extension.sh",
-    "test:browser": "npm run build && node --test test/browser/*.test.cts",
+    "test:browser": "npm run build && node scripts/check-browser-environment.cts && node --test test/browser/*.test.cts",
     "test:i18n": "npm run build && node scripts/audit-i18n.cts"
   },
   "devDependencies": {

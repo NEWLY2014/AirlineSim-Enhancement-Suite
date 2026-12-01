@@ -38,11 +38,13 @@ test('large schedule extraction yields to the page and preserves history through
         const flightNumber=Object.fromEntries(Array.from({length:flights},(_,i)=>[i,{paxFreq:7,cargoFreq:0,remark:'',valid:'Now',services:[{days:'1234567',valid:'Now',remark:''}]}]));
         const schedule=[{origin:'AAA',destination:'BBB',od:'AAABBB',direction:'Outbound',flightNumber}];
         const date=Object.fromEntries(Array.from({length:30},(_,i)=>['202608'+String(i+1).padStart(2,'0'),{date:'202608'+String(i+1).padStart(2,'0'),updateTime:'00:00 UTC',schedule}]));
-        await chrome.storage.local.set({settings:{},paine99schedule:{type:'schedule',server:'paine',airline:{id:'99'},date,extra:'preserved'}});
+        await chrome.storage.local.set({aesLanguage:'en',aesReleaseNotesSeenVersion:chrome.runtime.getManifest().version_name,settings:{},paine99schedule:{type:'schedule',server:'paine',airline:{id:'99'},date,extra:'preserved'}});
     },flights);
     const page=await context.newPage();
     await page.goto('https://paine.airlinesim.aero/app/info/enterprises/99?tab=3');
+    await page.bringToFront();
     await page.locator('#aes-extractSchedule-btn').waitFor();
+    assert.equal(await page.evaluate(()=>document.visibilityState), 'visible');
     const result=await page.evaluate(()=>new Promise<{elapsedMs: number; beats: number; paintedProgress: number; progressUpdates: number; clickBlockingMs: number; maxTimerGapMs: number; maxLongTaskMs: number; status: string | null}>(resolve=>{
         let beats=0,paintedProgress=0,maxTimerGapMs=0,clickBlockingMs=0;const progressStates=new Set();const longTasks: number[]=[];
         const observer=new PerformanceObserver(list=>longTasks.push(...list.getEntries().map(e=>e.duration)));

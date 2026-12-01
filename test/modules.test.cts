@@ -19,7 +19,7 @@ test('release dialog follows theme, paginates and records the version on dismiss
     next.click();
     assert.match(dialog!.querySelector<HTMLElement>('.modal-title')!.textContent, /0\.8\.13/);
     p.w.document.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'Escape' }));
-    await until(()=>!dialog!.isConnected);
+    await until(()=>p.saved.aesReleaseNotesSeenVersion === '0.8.13');
     assert.equal(p.saved.aesReleaseNotesSeenVersion, '0.8.13');
     assert.equal(dialog!.isConnected, false);
     assert.equal(p.w.document.body.classList.contains('modal-open'), false);
@@ -115,12 +115,21 @@ test('inventory validation retains selection rules and reports missing controls'
     assert.ok(result.errors.some((message: string|string[]) => message.includes('layout might have changed')));
 });
 
+test('Escape closes the release dialog while its acknowledgement is pending', t => {
+    const p = browser(t, { html: frontend });
+    p.load('modules/release-notes.js');
+    p.run('AESPersistence.set = () => new Promise(() => {})');
+    assert.ok(p.w.document.querySelector('#aes-release-notes-dialog[open]'));
+    p.w.document.dispatchEvent(new p.w.KeyboardEvent('keydown', {key:'Escape'}));
+    assert.equal(p.w.document.getElementById('aes-release-notes-dialog'), null);
+});
+
 test('dismissed release dialog removes its keyboard handlers', async t => {
     const p = browser(t, { html: frontend });
     p.load('modules/release-notes.js');
     assert.ok(p.w.document.querySelector<HTMLElement>('#aes-release-notes-dialog'));
     p.w.document.querySelector<HTMLButtonElement>('.aes-release-notes-close')!.click();
-    await until(() => !p.w.document.getElementById('aes-release-notes-dialog'));
+    await until(() => p.saved.aesReleaseNotesSeenVersion === '0.8.13');
     const writes = p.calls.length;
     p.w.document.dispatchEvent(new p.w.KeyboardEvent('keydown', { key: 'Escape' }));
     assert.equal(p.calls.length, writes);

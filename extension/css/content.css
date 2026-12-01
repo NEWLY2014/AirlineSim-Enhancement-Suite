@@ -843,6 +843,18 @@
     box-shadow: none;
 }
 #aes-menu.aes-navigation .aes-menu-items[hidden] { display: none; }
+@media (max-width: 600px) {
+    #aes-menu.aes-navigation > button { padding-inline: 4px; }
+    #aes-menu.aes-navigation .aes-menu-icon,
+    #aes-menu.aes-navigation .aes-menu-chevron { display: none; }
+    #aes-menu.aes-navigation .aes-menu-items {
+        position: fixed;
+        inset-inline: 6px;
+        top: var(--app-header-height, 60px);
+        min-width: 0;
+        max-height: calc(100dvh - var(--app-header-height, 60px) - 64px);
+    }
+}
 #aes-menu.aes-navigation .aes-menu-items a, #aes-menu.aes-navigation .aes-menu-items button {
     box-sizing: border-box;
     display: flex;

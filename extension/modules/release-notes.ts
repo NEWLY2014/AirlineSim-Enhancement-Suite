@@ -1,5 +1,29 @@
 const AES_RELEASE_NOTES_STORAGE_KEY = "aesReleaseNotesSeenVersion"
 const AES_RELEASE_NOTES: Record<string, AESModel.ReleaseNotes | undefined> = {
+    "0.9.4-beta": {
+        "title": "Release Notes",
+        "releaseDate": "2026-12-01",
+        "summary": "AES supports the AirlineSim 6.14 header and Distribution System search.",
+        "sections": [
+            {
+                "title": "Changed",
+                "items": [
+                    "Open AES from the Gen-3 header or the Distribution System search page. The menu fits narrow screens and gives way to the game's search shortcut.",
+                    "Open release notes from the AES menu. Release notes and schedule comparisons follow the active game theme.",
+                    "Check the active tab's AES connection and menu status from the extension toolbar.",
+                    "Identical schedule captures share storage. Backups retain historical data and verify large restores."
+                ]
+            },
+            {
+                "title": "Fixed",
+                "items": [
+                    "Recognize the active airline when its name links to the Dashboard or a custom logo replaces its code.",
+                    "Verify saved salaries against the staff overview and report rejected adjustments or a change of airline.",
+                    "Preserve newer flight plan templates and restored records when an older tab tries to delete them."
+                ]
+            }
+        ]
+    },
     "0.9.3": {
         "title": "Release Notes",
         "releaseDate": "2026-11-28",
@@ -1017,7 +1041,7 @@ class ReleaseNotesDialog {
         container.className = "bootstrap modal fade in"
         this.#title.id = "aes-release-notes-title"
         container.setAttribute("aria-labelledby", this.#title.id)
-        container.classList.add("aes-release-notes-theme-" + this.#getTheme())
+        container.classList.add("aes-release-notes-theme-" + AES.getGameTheme())
 
         const dialog = document.createElement("div")
         dialog.className = "modal-dialog modal-lg"
@@ -1182,9 +1206,10 @@ class ReleaseNotesDialog {
     }
 
     dismiss() {
-        void AESPersistence.set({ [AES_RELEASE_NOTES_STORAGE_KEY]: this.#seenVersion }).then(
-            () => this.destroy(), error => {this.destroy(); console.error('[AES] Unable to save release notes state',error);}
-        )
+        this.destroy()
+        void AESPersistence.set({ [AES_RELEASE_NOTES_STORAGE_KEY]: this.#seenVersion }).catch(error => {
+            console.error('[AES] Unable to save release notes state', error)
+        })
     }
 
     destroy() {
@@ -1192,14 +1217,6 @@ class ReleaseNotesDialog {
         if (this.#container.open) this.#container.close()
         this.#container.remove()
         document.body.classList.remove("modal-open")
-    }
-
-    #getTheme() {
-        const theme = AES.getFrontendSettings().theme
-        if (theme === "classic" || theme === "light") {
-            return theme
-        }
-        return "dark"
     }
 }
 
@@ -1442,12 +1459,12 @@ function placeFooterVersionLink(wrapper: HTMLElement, gameVersionAnchor: AESMode
 }
 
 function watchReleaseNotesFooterLink() {
-    if (addReleaseNotesFooterLink()) {
+    if (addReleaseNotesFooterLink() || document.querySelector('#header, html[data-generation="gen3"]') || AES.getGameMenubar()) {
         return
     }
 
     const observer = new MutationObserver(function() {
-        if (addReleaseNotesFooterLink()) {
+        if (addReleaseNotesFooterLink() || document.querySelector('#header, html[data-generation="gen3"]') || AES.getGameMenubar()) {
             observer.disconnect()
         }
     })
@@ -1455,6 +1472,10 @@ function watchReleaseNotesFooterLink() {
 }
 
 AES.runContentScript("module:release-notes", function() {
+    document.addEventListener('aes:show-release-notes', () => {
+        const manifest = chrome.runtime.getManifest()
+        showReleaseNotesDialog(manifest.version_name || manifest.version)
+    })
     watchReleaseNotesFooterLink()
     maybeShowReleaseNotes()
 }, { ready: false });

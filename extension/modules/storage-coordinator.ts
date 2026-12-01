@@ -166,7 +166,7 @@
         if (!record(message) || !['AES_STORAGE_MUTATE','AES_OPTIONS_STORAGE','AES_APPEND_LOG'].includes(String(message.type))) return false;
         const options = sender.id === chrome.runtime.id && sender.url === 'chrome-extension://' + chrome.runtime.id + '/options.html';
         const game = sender.id === chrome.runtime.id && sender.frameId === 0 && !!sender.documentId && typeof sender.tab?.id === 'number' &&
-            !!sender.url && /^https:\/\/[^/:]+\.airlinesim\.aero\/(?:(?:app|action)\/|ui(?:[\/?#]|$))/.test(sender.url);
+            !!sender.url && /^https:\/\/[^/:]+\.airlinesim\.aero\/(?:(?:app|action|distribution-system)\/|ui(?:[\/?#]|$))/.test(sender.url);
         const popup = sender.id === chrome.runtime.id && sender.url === 'chrome-extension://' + chrome.runtime.id + '/popup.html';
         if ((!game && !options && !popup) || (message.type === 'AES_OPTIONS_STORAGE' && !options)) {
             reply({ok:false,error:'Invalid storage scope.'}); return false;

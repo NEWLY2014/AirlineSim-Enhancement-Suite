@@ -222,6 +222,23 @@ async function submitSalaryChanges(changes: SalaryChange[]) {
             // Wait for the full response before releasing this write slot.
             const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
             await AES.checkServerResponse(response, doc);
+            if (response.redirected) {
+                const returned = new URL(response.url);
+                if (returned.origin !== action.origin || returned.pathname !== action.pathname) {
+                    throw new Error(AESI18n.t('The request was redirected to another page.'));
+                }
+            }
+            if (!current()) throw new Error(AESI18n.t('The page changed.'));
+            if (response.status !== 204) {
+                if (String(AESRead.frontend(doc).fixedEnterpriseId || '') !== airline.id) {
+                    throw new Error(AESI18n.t('The active airline changed. Reload before collecting data.'));
+                }
+                const error = doc.querySelector('.feedbackPanelERROR, .errorBox, .alert-danger')?.textContent.trim();
+                if (error) throw new Error(error);
+                if (!doc.querySelector('form input[name="action"][value="salary"]')) {
+                    throw new Error(AESI18n.t('Salary rows could not be identified.'));
+                }
+            }
             await permit.complete();
             completed++;
             progress();
@@ -452,7 +469,8 @@ function getPersonnelManagementHeading() {
         return heading;
     }
 
-    return $('.container-fluid:eq(2) h1').first();
+    const staffRoot = $('form input[name="action"][value="salary"]').first().closest('.container-fluid');
+    return staffRoot.length ? staffRoot.find('h1').first() : $('.container-fluid:eq(2) h1').first();
 }
 
 function getPersonnelManagementContentRoot() {

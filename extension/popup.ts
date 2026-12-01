@@ -21,7 +21,7 @@
         try {
             const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
             if (tab?.id === undefined) return AESI18n.t(unreachable);
-            if (tab.url && !/^https:\/\/(?:[\w-]+\.)*airlinesim\.aero\/(?:(?:app|action)\/|ui(?:[\/?#]|$))/i.test(tab.url)) {
+            if (tab.url && !/^https:\/\/(?:[\w-]+\.)*airlinesim\.aero\/(?:(?:app|action|distribution-system)\/|ui(?:[\/?#]|$))/i.test(tab.url)) {
                 return AESI18n.t('Open your airline’s Dashboard to check AES.');
             }
             let reply = await probe(tab.id);
