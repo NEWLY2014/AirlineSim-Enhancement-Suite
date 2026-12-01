@@ -159,3 +159,11 @@ page origin/path and component availability. URL queries and fragments are
 removed; no business records or cookies are read. Copying requires a user click,
 and clipboard failure reveals a selectable read-only field. Nothing is sent
 automatically. A dismissed notice stays dismissed for that page load.
+
+The toolbar popup asks the active tab's top frame whether the startup listener
+answered, the language preference read completed, the AES menu exists in the
+DOM and the game returned a recognized error document. An unanswered probe can
+mean the extension lacks site access, the page predates installation, or the
+listener failed to load. A mounted menu can still be hidden by page styles.
+The popup uses the existing extension permissions. The page never reloads itself
+to reconnect an invalidated extension context.

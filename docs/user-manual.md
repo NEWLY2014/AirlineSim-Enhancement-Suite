@@ -33,6 +33,15 @@ If you want to test a local build or install AES manually, use the unpacked exte
 
 The extension should now be added and ready to use.
 
+### If AES disappears after login
+
+1. On the affected page, check the **AES** menu in the game header. If your build has an AES toolbar popup, open it from the browser's extensions menu and note its version and status. If the page shows an AES notice, choose **Copy diagnostics** before reloading.
+2. Open your airline's **Dashboard** in a new tab in the same browser profile. Check both the game header and the AES dashboard selector. If both work there, save any unfinished edits in the original tab and reload it once.
+3. If neither control appears in the new tab, check that AES is enabled and has automatic site access to that game world. A private window has a separate extension-access setting. If you have stable, beta or unpacked copies, keep one enabled. Reload the Dashboard after changing access or switching copies.
+4. If the menu works but the dashboard selector is missing, open the extension's options and try exporting a backup. Report any error from that screen along with the browser and AES versions, game world, page path and the result from the new tab.
+
+Keep AES installed while checking. Uninstalling clears the extension's locally saved settings and extraction history. If you need to reinstall and backup is working, export your data first.
+
 ## Pricing settings
 
 In AES Settings → Inventory Pricing, choose **Step rules** or **Control-point pricing**

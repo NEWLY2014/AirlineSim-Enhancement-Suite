@@ -23,6 +23,7 @@ Start with the user manual to install and use AES, or the developer manual to bu
 
 These records retain the findings and verification results from their original work. They are not current setup instructions; test counts, status statements and implementation details may have changed.
 
+- [AES disappearance after login — 2026-11-30](archive/startup-audit-2026-11-30.md) records the Chrome Web Store reinstall, storage failure and page-startup experiments.
 - [Feature parity audit — 2026-09-24](archive/feature-parity-audit-2026-09-24.md): comparison with 0.8.13, reproduced upgrade regressions and validation limits; includes [baseline probes](archive/parity-audit-2026-09-24.repro.cts).
 - [TypeScript migration](archive/typescript-migration.md): migration checkpoints and build transition.
 - [jQuery upgrade assessment](archive/jquery-upgrade-assessment.md): compatibility investigation and upgrade decision.
