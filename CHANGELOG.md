@@ -603,8 +603,8 @@ for pointing it out).
 
 _First release._
 
-[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...HEAD
-[0.9.4-beta]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...v0.9.4-beta
+[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/7587a2651f4cd9d276c565f2a7ef853214aecf71...HEAD
+[0.9.4-beta]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...7587a2651f4cd9d276c565f2a7ef853214aecf71
 [0.9.3]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.2...v0.9.3
 [0.9.2]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.1...v0.9.2
 [0.9.1]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.0...v0.9.1
