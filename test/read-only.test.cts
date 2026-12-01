@@ -97,7 +97,7 @@ test('competitor save-all completes for a verified empty timetable',async t=>{
     const p=page(t);
     p.w.fetch=async (url: string|URL)=>respond(url,new URL(url).searchParams.get('tab')==='3'?emptySchedule():enterprise(new URL(url).searchParams.get('tab')));
     await p.run("AESRead.collectCompetitor({id:'99',name:'Other',displayName:'Other',code:'OA'},()=>{})");
-    assert.deepEqual(p.saved.paine99schedule.date['20260908'].schedule,[]);
+    assert.deepEqual(p.saved.paine99schedule.tables[p.saved.paine99schedule.date['20260908'].tableId],[]);
     assert.ok(p.saved.paine42_99competitorMonitoring.tab0['20260908']);
     assert.ok(p.saved.paine42_99competitorMonitoring.tab2['20260908']);
 });
@@ -122,7 +122,7 @@ test('direct empty timetable supports manual extraction without waiting for a mi
     await until(()=>p.w.document.querySelector<HTMLButtonElement>('#aes-extractSchedule-btn'));
     p.w.document.querySelector<HTMLButtonElement>('#aes-extractSchedule-btn')!.click();
     await until(()=>p.saved.paine99schedule);
-    assert.deepEqual(p.saved.paine99schedule.date['20260908'].schedule,[]);
+    assert.deepEqual(p.saved.paine99schedule.tables[p.saved.paine99schedule.date['20260908'].tableId],[]);
 });
 
 test('429 honors Retry-After before cancelling its read permit and never retries',async t=>{

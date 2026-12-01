@@ -43,14 +43,18 @@
                 const captures = {...(record(old.captures) ? old.captures : {})};
                 // Preserve a legacy daily baseline before the same date is overwritten.
                 const date=String(schedule.date), daily=history[date];
-                if (record(daily) && Array.isArray(daily.schedule) &&
+                if (record(daily) && Array.isArray(AESScheduleHistory.table(old,daily)) &&
                     !Object.values(captures).some(capture=>record(capture) && capture.date===date)) {
                     captures['daily:'+date] = {...daily,date,id:'daily:'+date};
                 }
-                const captureId = crypto.randomUUID();
-                captures[captureId] = {...schedule,id:captureId,capturedAt:new Date().toISOString()};
+                const captureId = typeof message.token === 'string' ? message.token : crypto.randomUUID();
+                if (Object.hasOwn(captures, captureId)) return;
+                const tableId = await aesContentHash(JSON.stringify(schedule.schedule));
+                const {schedule: routes, ...metadata} = schedule;
+                const entry = {...metadata, tableId};
+                captures[captureId] = {...entry,id:captureId,capturedAt:new Date().toISOString()};
                 value = {...old, captures, type:'schedule', server, airline:message.airline,
-                    date:{...history, [String(schedule.date)]:schedule}};
+                    tables:{...(record(old.tables) ? old.tables : {}), [tableId]:routes}, date:{...history, [date]:entry}};
             }
             const acknowledgement = await chrome.tabs.sendMessage(sender.tab!.id!, {type:'AES_SCHEDULE_OWNER_CHECK',token:message.token}, {documentId:sender.documentId});
             if (!record(acknowledgement) || acknowledgement.ok !== true) throw new Error('Schedule page is no longer active.');

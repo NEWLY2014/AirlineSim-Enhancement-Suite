@@ -7,9 +7,11 @@ namespace AESScheduleDiff {
         if (!record(raw)) return [];
         const result: Capture[]=[];
         const add=(value:unknown,id:string,date:string)=>{
-            if (!record(value) || !Array.isArray(value.schedule) || !value.schedule.length) return;
-            const routes=value.schedule.filter((route): route is AESModel.ScheduleRoute => record(route) && typeof route.origin==='string' && typeof route.destination==='string' && record(route.flightNumber));
-            if (routes.length!==value.schedule.length) return;
+            if (!record(value)) return;
+            const schedule = AESScheduleHistory.table(raw, value);
+            if (!Array.isArray(schedule) || !schedule.length) return;
+            const routes=schedule.filter((route): route is AESModel.ScheduleRoute => record(route) && typeof route.origin==='string' && typeof route.destination==='string' && record(route.flightNumber));
+            if (routes.length!==schedule.length) return;
             const timestamp=typeof value.capturedAt==='string' ? value.capturedAt : '';
             const label=timestamp ? timestamp.replace('T',' ').replace('Z',' UTC') : date+' '+String(value.updateTime || AESI18n.t('(daily snapshot)'));
             const order=timestamp || String(value.date || date).replace(/-/g,'').slice(0,8).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')+'T'+String(value.updateTime || '00:00').slice(0,5)+':00.000Z';

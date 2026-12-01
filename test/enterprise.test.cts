@@ -93,7 +93,7 @@ test('schedule extraction preserves segment splitting, frequencies and old snaps
     assert.deepEqual(result.date['20260901'], { old: true });
     assert.equal(result.extra, 'keep');
     assert.deepEqual(result.airline, { ...airline, code: '' });
-    const routes = result.date['20260908'].schedule;
+    const routes = result.tables[result.date['20260908'].tableId];
     assert.deepEqual(routes.map((r: VMValue) => [r.origin,r.destination,r.od,r.direction]), [
         ['AAA','BBB','AAABBB','Outbound'], ['AAA','CCC','AAACCC','Outbound'], ['BBB','AAA','AAABBB','Inbound']
     ]);
@@ -335,7 +335,7 @@ test('numeric flight number zero retains the legacy extraction behavior', async 
     await until(() => p.w.document.querySelector<HTMLButtonElement>('#aes-extractSchedule-btn'));
     p.w.document.querySelector<HTMLButtonElement>('#aes-extractSchedule-btn')!.click();
     await until(() => p.saved.paine99schedule);
-    assert.equal(p.saved.paine99schedule.date['20260908'].schedule[0].flightNumber['0'].paxFreq, 5);
+    assert.equal(p.saved.paine99schedule.tables[p.saved.paine99schedule.date['20260908'].tableId][0].flightNumber['0'].paxFreq, 5);
 });
 
 test('large schedule extraction yields between batches and ignores overlapping starts', async t => {
@@ -350,7 +350,7 @@ test('large schedule extraction yields between batches and ignores overlapping s
     await until(()=>p.w.document.querySelector<HTMLElement>('#aes-schedule-status')?.textContent.includes('rows processed'));
     assert.equal(p.saved.paine99schedule,undefined,'progress becomes observable before completion');
     await until(()=>p.saved.paine99schedule);
-    assert.equal(Object.keys(p.saved.paine99schedule!.date['20260908'].schedule[0].flightNumber).length,501);
+    assert.equal(Object.keys(p.saved.paine99schedule!.tables[p.saved.paine99schedule!.date['20260908'].tableId][0].flightNumber).length,501);
     assert.equal(saves,1);
 });
 

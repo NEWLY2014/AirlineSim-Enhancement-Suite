@@ -31,7 +31,7 @@ function coordinator(chrome: MockChrome, {session = {}, liveTabs = null}: {sessi
             }
         }
     };
-    const context = createContext({chrome:workerChrome,URL,crypto:webcrypto});
+    const context = createContext({chrome:workerChrome,URL,TextEncoder,crypto:webcrypto});
     for (const file of ['storage-coordinator.js','schedule-storage.js','options-summary.js']) {
         runInContext(readFileSync(join(__dirname,'../../build/extension/modules/'+file),'utf8'), context);
     }

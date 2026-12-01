@@ -114,7 +114,10 @@ class AESStorage {
                 const hasCaptures=record(next.captures) && Object.keys(next.captures).length>0;
                 if (record(next.date) && !Object.keys(next.date).length && !hasCaptures) removals.push(key);
                 else if (!item.date && old(item.updateTime) && !hasCaptures) removals.push(key);
-                else if (changed) updates[key]=next;
+                else if (changed) {
+                    if (item.type === 'schedule') AESScheduleHistory.discardUnusedTables(next);
+                    updates[key]=next;
+                }
             }
             if (Object.keys(updates).length) await setLocal(updates);
             if (removals.length) await removeLocal(removals);

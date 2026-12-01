@@ -7,7 +7,7 @@
         try {
             const message = event.data;
             if (message.op === 'record') {
-                parts.push(new Blob([(count++ ? ',' : '') + JSON.stringify(message.key) + ':' + JSON.stringify(message.value)]));
+                parts.push(new Blob([(count++ ? ',' : '') + JSON.stringify(message.key) + ':' + JSON.stringify(AESScheduleHistory.forExport(message.value))]));
                 scope.postMessage({ok:true});
             } else if (message.op === 'finish') {
                 scope.postMessage({ok:true,blob:new Blob(['{"metadata":',JSON.stringify(message.metadata),',"data":{',...parts,'}}'],{type:'application/json'})});

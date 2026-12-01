@@ -70,7 +70,7 @@ test('Chrome performs read-only batches in the initiating pages with shared paci
     assert.equal(context.pages().length,tabCount);
     assert.deepEqual(requests.slice(5).map(r=>r.url),['/action/info/flight?id=1','/action/info/flight?id=2']);
     assert.ok(requests.every(r=>r.method==='GET'&&r.cookie!.includes('aesFixtureSession=local-only')));
-    const stored=await worker.evaluate(async()=>{const data=await chrome.storage.local.get<import('../support/fixtures.cts').FixtureData>(['paine42schedule','paine99schedule','paine42_99competitorMonitoring','paineflightInfo1','paineaircraftFlights123']);return {ownRoutes:data.paine42schedule.date['20260908'].schedule.length,otherRoutes:data.paine99schedule.date['20260908'].schedule.length,pax:data.paine42_99competitorMonitoring.tab0['20260908'].pax,profit:data.paineaircraftFlights123.profit,cm5:data.paineflightInfo1.money.CM5.Total};});
+    const stored=await worker.evaluate(async()=>{const data=await chrome.storage.local.get<import('../support/fixtures.cts').FixtureData>(['paine42schedule','paine99schedule','paine42_99competitorMonitoring','paineflightInfo1','paineaircraftFlights123']);return {ownRoutes:data.paine42schedule.tables[data.paine42schedule.date['20260908'].tableId].length,otherRoutes:data.paine99schedule.tables[data.paine99schedule.date['20260908'].tableId].length,pax:data.paine42_99competitorMonitoring.tab0['20260908'].pax,profit:data.paineaircraftFlights123.profit,cm5:data.paineflightInfo1.money.CM5.Total};});
     assert.deepEqual(stored,{ownRoutes:1,otherRoutes:1,pax:1000,profit:200,cm5:100});
     await b.locator('#aes-select-dashboard-main').selectOption('competitorMonitoring');
     const sortHeading=b.getByRole('button',{name:'Total pax',exact:true});

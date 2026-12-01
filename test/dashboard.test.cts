@@ -150,7 +150,7 @@ test('schedule collects from dashboard without a native link, navigation or auto
     await until(()=>p.saved.paine42schedule);
     assert.equal(p.saved.settings.schedule.autoExtract,undefined);
     assert.equal(requests.length,1);assert.equal(new URL(requests[0].url).searchParams.get('tab'),'3');assert.deepEqual(p.opened,[]);
-    assert.equal(p.saved.paine42schedule.date['20260908'].schedule.length,1);
+    assert.equal(p.saved.paine42schedule.tables[p.saved.paine42schedule.date['20260908'].tableId].length,1);
 });
 
 test('failed settings reads do not overwrite preferences or report saved filters',async t=>{

@@ -68,8 +68,8 @@ test('large schedule extraction yields to the page and preserves history through
     const stored=await worker.evaluate(async()=>{
         const value=(await chrome.storage.local.get<import('../support/fixtures.cts').FixtureData>('paine99schedule')).paine99schedule;
         return {dates:Object.keys(value.date).length,extra:value.extra,
-            flights:Object.keys(value.date['20260908'].schedule[0].flightNumber).length,
-            first:value.date['20260908'].schedule[0].flightNumber['0'],
+            flights:Object.keys(value.tables[value.date['20260908'].tableId][0].flightNumber).length,
+            first:value.tables[value.date['20260908'].tableId][0].flightNumber['0'],
             historyFlights:Object.keys(value.date['20260801'].schedule[0].flightNumber).length};
     });
     assert.deepEqual(stored,{dates:31,extra:'preserved',flights,historyFlights:flights,first:{paxFreq:7,cargoFreq:0,remark:'',valid:'Now',services:[{days:'1234567',valid:'Now',remark:''}]}});

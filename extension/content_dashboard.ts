@@ -3123,9 +3123,11 @@ function readDashboardSchedule(value: unknown): AESModel.DashboardSchedule | nul
     if (!AES.isRecord(value) || !AES.isRecord(value.date)) return null;
     const date: AESModel.DashboardSchedule['date'] = {};
     for (const [key, snapshot] of Object.entries(value.date)) {
-        if (!/^\d{8}$/.test(key) || !AES.isRecord(snapshot) || !Array.isArray(snapshot.schedule)) continue;
+        if (!/^\d{8}$/.test(key) || !AES.isRecord(snapshot)) continue;
+        const routes = AESScheduleHistory.table(value, snapshot);
+        if (!Array.isArray(routes)) continue;
         const schedule: AESModel.DashboardSchedule['date'][string]['schedule'] = [];
-        for (const route of snapshot.schedule) {
+        for (const route of routes) {
             if (!AES.isRecord(route) || typeof route.origin !== 'string' || typeof route.destination !== 'string' || typeof route.od !== 'string' || !AES.isRecord(route.flightNumber)) continue;
             const flightNumber: AESModel.ScheduleRoute['flightNumber'] = {};
             for (const [nr, frequency] of Object.entries(route.flightNumber)) {
