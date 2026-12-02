@@ -13,6 +13,6 @@ declare const AESScheduleDiff: {
     open(raw: unknown, name: string): void;
     compare(before: unknown, after: unknown, current?: () => boolean): Promise<{changes: {flight: string; kind: string}[]}>;
 };
-declare class ReleaseNotesDialog {constructor(version: string)}
+declare function showReleaseNotesDialog(version: string): void;
 
 declare var auditPageDispatches: {url?: string; time: number}[];
