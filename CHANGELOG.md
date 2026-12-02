@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.4-beta.3] - 2026-12-02
+
+### Fixed
+
+- Show the AES version even after you have read the AirlineSim release notes. The unread dot appears only on the AirlineSim row.
+- AES release notes open automatically after an update. Refreshing the page skips notes already shown, and clicking the AES version reopens them.
+
 ## [0.9.4-beta.2] - 2026-12-01
 
 ### Changed
@@ -611,7 +618,8 @@ for pointing it out).
 
 _First release._
 
-[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/d121fef1afd979abe3a1bd01e437292aaa570f48...HEAD
+[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.4-beta.3...HEAD
+[0.9.4-beta.3]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/d121fef1afd979abe3a1bd01e437292aaa570f48...v0.9.4-beta.3
 [0.9.4-beta.2]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/7587a2651f4cd9d276c565f2a7ef853214aecf71...d121fef1afd979abe3a1bd01e437292aaa570f48
 [0.9.4-beta]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...7587a2651f4cd9d276c565f2a7ef853214aecf71
 [0.9.3]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.2...v0.9.3

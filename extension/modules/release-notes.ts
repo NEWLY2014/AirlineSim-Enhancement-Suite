@@ -1,5 +1,19 @@
 const AES_RELEASE_NOTES_STORAGE_KEY = "aesReleaseNotesSeenVersion"
 const AES_RELEASE_NOTES: Record<string, AESModel.ReleaseNotes | undefined> = {
+    "0.9.4-beta.3": {
+        "title": "Release Notes",
+        "releaseDate": "2026-12-02",
+        "summary": "The AES version is always available below the AirlineSim version in the Gen-3 drawer.",
+        "sections": [
+            {
+                "title": "Fixed",
+                "items": [
+                    "Show the AES version even after you have read the AirlineSim release notes. The unread dot appears only on the AirlineSim row.",
+                    "AES release notes open automatically after an update. Refreshing the page skips notes already shown, and clicking the AES version reopens them."
+                ]
+            }
+        ]
+    },
     "0.9.4-beta.2": {
         "title": "Release Notes",
         "releaseDate": "2026-12-01",
@@ -1020,13 +1034,11 @@ class ReleaseNotesDialog {
     #pageIndicator
     #previousButton
     #sections = document.createElement("div")
-    #seenVersion
     #title = document.createElement("h3")
     #versionLabel = document.createElement("p")
     #versions
 
     constructor(version: string) {
-        this.#seenVersion = version
         this.#versions = Object.keys(AES_RELEASE_NOTES)
             .filter(function(candidate) {
                 return AES.compareVersions(candidate, version) <= 0
@@ -1221,19 +1233,14 @@ class ReleaseNotesDialog {
     }
 
     dismiss() {
-        this.destroy()
-        void AESPersistence.set({ [AES_RELEASE_NOTES_STORAGE_KEY]: this.#seenVersion }).catch(error => {
-            console.error('[AES] Unable to save release notes state', error)
-        })
-    }
-
-    destroy() {
         document.removeEventListener("keydown", this.#onKeydown)
         if (this.#container.open) this.#container.close()
         this.#container.remove()
         document.body.classList.remove("modal-open")
     }
 }
+
+let releaseNotesShown = false
 
 function maybeShowReleaseNotes() {
     if (window.top !== window.self) {
@@ -1254,10 +1261,10 @@ function maybeShowReleaseNotes() {
             return
         }
         if (result[AES_RELEASE_NOTES_STORAGE_KEY] === version) {
-            return
+            releaseNotesShown = true
+        } else if (!releaseNotesShown) {
+            showReleaseNotesDialog(version)
         }
-
-        showReleaseNotesDialog(version)
     })
 }
 
@@ -1270,6 +1277,13 @@ function showReleaseNotesDialog(version: string) {
     }
 
     new ReleaseNotesDialog(version)
+    if (!releaseNotesShown) {
+        releaseNotesShown = true
+        void AESPersistence.set({ [AES_RELEASE_NOTES_STORAGE_KEY]: version }).catch(error => {
+            releaseNotesShown = false
+            console.error('[AES] Unable to save release notes state', error)
+        })
+    }
 }
 
 function addReleaseNotesFooterLink() {
@@ -1476,32 +1490,22 @@ function placeFooterVersionLink(wrapper: HTMLElement, gameVersionAnchor: AESMode
 const gameDrawerSelector = '[role="dialog"][data-swipe-direction]'
 
 function addDrawerVersionLink(drawer: Element) {
-    const badge = Array.from(drawer.querySelectorAll('button:not(.aes-drawer-version) > [aria-hidden="true"][data-variant]'))
-        .find(element => /^v\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(element.textContent.trim()))
-    const nativeButton = badge?.parentElement
-    if (!badge || !nativeButton) return
+    // AS may wrap its version text in an unread indicator.
+    const nativeButton = Array.from(drawer.querySelectorAll<HTMLButtonElement>('button:not(.aes-drawer-version)'))
+        .reverse().find(button => /^v\d+\.\d+\.\d+(?:[-+][\w.+-]+)?$/.test(button.textContent.trim()))
+    if (!nativeButton) return
     const version = AES.getVersion()
     if (!AES_RELEASE_NOTES[version]) return
 
     // React can replace just the AS button while retaining its parent.
-    const existing = nativeButton.parentElement?.querySelector(':scope > .aes-drawer-version')
+    const existing = drawer.querySelector<HTMLButtonElement>('.aes-drawer-version')
     if (existing && nativeButton.nextElementSibling === existing) return
     existing?.remove()
     const button = document.createElement('button')
     button.type = 'button'
     button.className = nativeButton.className
     button.classList.add('aes-drawer-version')
-    const label = 'AES: v' + version
-    button.setAttribute('aria-label', label)
-    const chip = badge.cloneNode(false) as HTMLElement
-    chip.removeAttribute('id')
-    const indicator = badge.querySelector('[data-active]')?.cloneNode(false) as HTMLElement | undefined
-    if (indicator) {
-        indicator.removeAttribute('id')
-        chip.append(indicator)
-    }
-    chip.append(label)
-    button.append(chip)
+    button.textContent = 'AES: v' + version
     button.addEventListener('click', event => {
         event.stopPropagation()
         showReleaseNotesDialog(version)

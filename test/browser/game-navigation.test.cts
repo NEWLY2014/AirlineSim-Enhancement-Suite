@@ -27,7 +27,7 @@ test('shared tools start on the React entry routes and schedule tools match the 
     const header = await readFile(join(__dirname, '../fixtures/gen3-enterprise-header.html'), 'utf8');
     await context.route(url => url.origin === host && (url.pathname.startsWith('/ui') || url.pathname.startsWith('/distribution-system/')), route => route.fulfill({
         contentType: 'text/html',
-        body: '<!doctype html><html lang="de" data-theme="dark"><style>[role=menubar]{display:flex;align-items:center}.fixture-trigger{display:flex;align-items:center;gap:3px;padding:6px 10px}.fixture-icon{width:16px;height:16px}@media(max-width:900px){[role=menubar]{position:fixed;inset:auto 0 0;height:56px;align-items:stretch}.fixture-trigger{flex:1 1 0;flex-direction:column;justify-content:center}}.native-version{display:flex;align-items:center;width:100%;padding:3px 16px}.native-chip{display:flex;gap:3px;font:11px sans-serif}</style><body><div id="root"></div></body></html>',
+        body: '<!doctype html><html lang="de" data-theme="dark"><style>[role=menubar]{display:flex;align-items:center}.fixture-trigger{display:flex;align-items:center;gap:3px;padding:6px 10px}.fixture-icon{width:16px;height:16px}@media(max-width:900px){[role=menubar]{position:fixed;inset:auto 0 0;height:56px;align-items:stretch}.fixture-trigger{flex:1 1 0;flex-direction:column;justify-content:center}}.native-version{display:flex;align-items:center;width:100%;padding:3px 16px}.native-chip{display:flex;gap:3px;font:inherit}</style><body><div id="root"></div></body></html>',
     }));
     const page = await context.newPage();
     for (const path of ['/ui', '/ui?lang=de', '/distribution-system/trips?origin=FRA']) {
@@ -71,23 +71,26 @@ test('shared tools start on the React entry routes and schedule tools match the 
             const aes = await toggle.boundingBox();
             expect(aes!.x - database!.x - database!.width).toBeCloseTo(database!.x - fleet!.x - fleet!.width, 0);
             expect(aes!.height).toBeCloseTo(database!.height, 0);
-            await page.evaluate(() => {
+            await page.evaluate(stable => {
                 const panel = document.createElement('div');
                 panel.setAttribute('role', 'dialog');
                 panel.dataset.swipeDirection = 'right';
                 panel.innerHTML = '<button type="button" class="native-version"><div aria-hidden="true" class="native-chip" data-variant="warning" data-size="sm"><div data-active="true"></div>v6.14.1-snapshot.9604</div></button>';
+                if (stable) panel.querySelector('button')!.textContent = 'v6.14.1';
                 panel.querySelector('button')!.onclick = () => panel.dataset.nativeClicks = '1';
                 document.body.append(panel);
-            });
+            }, theme === 'classic');
             await expect(versionButton).toHaveCount(1);
             const native = await asButton.boundingBox();
             const inserted = await versionButton.boundingBox();
             expect(inserted!.y).toBeCloseTo(native!.y + native!.height, 1);
             expect(inserted!.height).toBeCloseTo(native!.height, 1);
             expect(inserted!.x).toBe(native!.x);
+            await expect(versionButton.locator('*')).toHaveCount(0);
             await versionButton.click();
             expect(await drawer.getAttribute('data-native-clicks')).toBeNull();
             await expect(dialog).toBeVisible();
+            if (theme !== 'classic') await expect(asButton.locator('[data-active]')).toHaveCount(1);
             await expect(dialog).toHaveClass(new RegExp('aes-release-notes-theme-' + theme));
             await expect(dialog.locator('.modal-content')).toHaveCSS('background-color',
                 theme === 'dark' ? 'rgb(79, 82, 86)' : 'rgb(247, 245, 239)');
