@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.4] - 2026-12-03
+
+AES now works with AirlineSim 6.14’s Gen-3 navigation and Distribution System search.
+
+### Changed
+
+- Open AES from the Gen-3 navigation bar, including on the Distribution System search page. The menu adapts to smaller screens and closes when you use the game’s search shortcut.
+- To reopen these notes, click the AES version directly below the AirlineSim version in the main menu. Opening the game’s release notes leaves the AES link in place.
+- AES dialogs follow the game theme. Schedule comparisons and release notes now fit narrow screens.
+- Click the AES icon in Chrome’s toolbar to check whether AES is connected to the current game tab and whether its menu has loaded.
+- Identical schedule captures now take up less space. All capture dates remain available for comparison and are included in backups.
+
+### Fixed
+
+- AES recognizes the active airline when a custom logo replaces its code or its name links to the Dashboard.
+- Salary adjustments are checked against the staff overview. AES reports rejected changes and stops the batch if you switch airlines.
+- Backups stay consistent while other tabs save changes, and large restores are checked for missing data. An older tab can no longer delete a newer flight plan template or a restored record.
+
 ## [0.9.4-beta.3] - 2026-12-02
 
 ### Fixed
@@ -618,7 +636,8 @@ for pointing it out).
 
 _First release._
 
-[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/f03c9e3328a7c2c56640008a6320705336acc14d...HEAD
+[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.4...HEAD
+[0.9.4]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...v0.9.4
 [0.9.4-beta.3]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/d121fef1afd979abe3a1bd01e437292aaa570f48...f03c9e3328a7c2c56640008a6320705336acc14d
 [0.9.4-beta.2]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/7587a2651f4cd9d276c565f2a7ef853214aecf71...d121fef1afd979abe3a1bd01e437292aaa570f48
 [0.9.4-beta]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...7587a2651f4cd9d276c565f2a7ef853214aecf71

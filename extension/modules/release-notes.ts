@@ -1,54 +1,26 @@
 const AES_RELEASE_NOTES_STORAGE_KEY = "aesReleaseNotesSeenVersion"
 const AES_RELEASE_NOTES: Record<string, AESModel.ReleaseNotes | undefined> = {
-    "0.9.4-beta.3": {
+    "0.9.4": {
         "title": "Release Notes",
-        "releaseDate": "2026-12-02",
-        "summary": "The AES version is always available below the AirlineSim version in the Gen-3 drawer.",
-        "sections": [
-            {
-                "title": "Fixed",
-                "items": [
-                    "Show the AES version even after you have read the AirlineSim release notes. The unread dot appears only on the AirlineSim row.",
-                    "AES release notes open automatically after an update. Refreshing the page skips notes already shown, and clicking the AES version reopens them."
-                ]
-            }
-        ]
-    },
-    "0.9.4-beta.2": {
-        "title": "Release Notes",
-        "releaseDate": "2026-12-01",
-        "summary": "AES follows the AirlineSim Gen-3 navigation and dialog styles.",
+        "releaseDate": "2026-12-03",
+        "summary": "AES now works with AirlineSim 6.14’s Gen-3 navigation and Distribution System search.",
         "sections": [
             {
                 "title": "Changed",
                 "items": [
-                    "Open AES release notes from the AES version directly below AirlineSim’s version in the Gen-3 main menu drawer. Both version buttons use the game’s badge and row styling.",
-                    "The AES navigation item now shares the game menubar’s spacing and responsive layout, including its icon-only desktop layout and mobile bottom bar.",
-                    "About AES, release notes, schedule comparisons and collection details use the game’s dialog colors. Schedule comparisons fit narrow screens, and release-note pagination wraps when space is limited."
-                ]
-            }
-        ]
-    },
-    "0.9.4-beta": {
-        "title": "Release Notes",
-        "releaseDate": "2026-12-01",
-        "summary": "AES supports the AirlineSim 6.14 header and Distribution System search.",
-        "sections": [
-            {
-                "title": "Changed",
-                "items": [
-                    "Open AES from the Gen-3 header or the Distribution System search page. The menu fits narrow screens and gives way to the game's search shortcut.",
-                    "Open release notes from the AES menu. Release notes and schedule comparisons follow the active game theme.",
-                    "Check the active tab's AES connection and menu status from the extension toolbar.",
-                    "Identical schedule captures share storage. Backups retain historical data and verify large restores."
+                    "Open AES from the Gen-3 navigation bar, including on the Distribution System search page. The menu adapts to smaller screens and closes when you use the game’s search shortcut.",
+                    "To reopen these notes, click the AES version directly below the AirlineSim version in the main menu. Opening the game’s release notes leaves the AES link in place.",
+                    "AES dialogs follow the game theme. Schedule comparisons and release notes now fit narrow screens.",
+                    "Click the AES icon in Chrome’s toolbar to check whether AES is connected to the current game tab and whether its menu has loaded.",
+                    "Identical schedule captures now take up less space. All capture dates remain available for comparison and are included in backups."
                 ]
             },
             {
                 "title": "Fixed",
                 "items": [
-                    "Recognize the active airline when its name links to the Dashboard or a custom logo replaces its code.",
-                    "Verify saved salaries against the staff overview and report rejected adjustments or a change of airline.",
-                    "Preserve newer flight plan templates and restored records when an older tab tries to delete them."
+                    "AES recognizes the active airline when a custom logo replaces its code or its name links to the Dashboard.",
+                    "Salary adjustments are checked against the staff overview. AES reports rejected changes and stops the batch if you switch airlines.",
+                    "Backups stay consistent while other tabs save changes, and large restores are checked for missing data. An older tab can no longer delete a newer flight plan template or a restored record."
                 ]
             }
         ]
