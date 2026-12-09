@@ -218,6 +218,23 @@ test('menu works without Bootstrap JS, remounts after React replacement', async 
     assert.equal(d.querySelectorAll<HTMLElement>('#aes-menu').length, 1);
     p.close();
 });
+test('menu starts when the existing header becomes a navigation target through attributes alone', async t => {
+    const p = page('<div id="header"><div></div></div>');
+    t.after(p.close);
+    p.load('modules/aes-menu.js');
+    const doc = p.w.document;
+    const bar = doc.querySelector('#header > div')!;
+    await pause(20);
+    assert.equal(doc.getElementById('aes-menu'), null);
+    bar.setAttribute('role', 'menubar');
+    await Promise.resolve();
+    const button = bar.querySelector<HTMLButtonElement>('#aes-menu > button');
+    assert.ok(button);
+    button.click();
+    assert.equal(button.getAttribute('aria-expanded'), 'true');
+    assert.equal(doc.querySelectorAll('#aes-menu').length, 1);
+});
+
 test('menu remains valid inside legacy navbar lists', () => {
     const p = page('<nav class="as-navbar-main"><ul class="navbar-nav"><li>Database</li></ul></nav>');
     p.load('modules/aes-menu.js');

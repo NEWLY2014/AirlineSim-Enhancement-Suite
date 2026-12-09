@@ -317,7 +317,7 @@ class AESMenu {
 AES.runContentScript("module:aes-menu", function() {
     let aesMenu: AESMenu | null = null
     const observer = new MutationObserver(function() {
-        ensureAESMenu()
+        updateMenu()
     })
 
     function getMainTarget() {
@@ -351,7 +351,15 @@ AES.runContentScript("module:aes-menu", function() {
         return true
     }
 
-    ensureAESMenu()
-    observer.observe(document.documentElement, { childList: true, subtree: true })
+    function updateMenu() {
+        const mounted = ensureAESMenu()
+        if (typeof AESStartup !== 'undefined') AESStartup.menuState(mounted)
+    }
+    updateMenu()
+    // The game can identify an existing header as the menubar without inserting another node.
+    observer.observe(document, {
+        childList: true, subtree: true,
+        attributeFilter: ['id', 'class', 'role', 'aria-haspopup']
+    })
     window.addEventListener('pagehide', event => { if (!event.persisted) observer.disconnect() })
 }, { ready: false });

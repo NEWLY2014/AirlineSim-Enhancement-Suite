@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.5] - 2026-12-09
+
+If the AES menu disappears, you can now copy a startup report from Options.
+
+### Changed
+
+- Keep the affected Dashboard open and select Copy diagnostics in AES Options before reinstalling. The report includes recent startup events and stays on your device until you share it.
+
+### Fixed
+
+- AES now detects a navigation bar that becomes available when the game updates an existing page element.
+
 ## [0.9.4] - 2026-12-03
 
 AES now works with AirlineSim 6.14’s Gen-3 navigation and Distribution System search.
@@ -636,7 +648,8 @@ for pointing it out).
 
 _First release._
 
-[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.4...HEAD
+[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.5...HEAD
+[0.9.5]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...v0.9.4
 [0.9.4-beta.3]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/d121fef1afd979abe3a1bd01e437292aaa570f48...f03c9e3328a7c2c56640008a6320705336acc14d
 [0.9.4-beta.2]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/7587a2651f4cd9d276c565f2a7ef853214aecf71...d121fef1afd979abe3a1bd01e437292aaa570f48

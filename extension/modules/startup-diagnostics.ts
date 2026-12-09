@@ -11,6 +11,29 @@ namespace AESStartup {
     type Kind = keyof typeof messages;
     // Bundled separately so a parse failure in helpers cannot disable this UI.
 
+    const dashboard = /^\/app\/enterprise\/dashboard(?:[;/]|$)/.test(location.pathname);
+    const recent: Array<{stage:string; at:number}> = [];
+    function trace(stage: string, module?: string) {
+        if (!dashboard) return;
+        const entry = {stage, at:Date.now(), ...(module && {module})};
+        recent.push(entry);
+        if (recent.length > 24) recent.shift();
+        try { void chrome.runtime.sendMessage({type:'AES_STARTUP_EVENT', ...entry}).catch(() => {}); }
+        catch { /* A disconnected document keeps its in-memory trace. */ }
+    }
+    let lastMounted: boolean | undefined;
+    export function menuState(mounted: boolean) {
+        if (lastMounted === mounted) return;
+        lastMounted = mounted;
+        trace(mounted ? 'menu-mounted' : 'menu-missing');
+    }
+    if (dashboard) {
+        trace('script-start');
+        const navigation = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+        if (navigation) trace(navigation.type);
+        if ((document as Document & {wasDiscarded?:boolean}).wasDiscarded) trace('discard-reload');
+        window.addEventListener('pageshow', event => { if (event.persisted) trace('bfcache-restore'); });
+    }
     let shown: Kind | undefined;
     let banner: HTMLElement | undefined;
     let waitingModule: string | undefined;
@@ -71,6 +94,7 @@ namespace AESStartup {
             banner?.remove();
         }
         shown=kind;
+        trace('failure-' + kind, module);
         waitingModule = kind === 'target' ? module : undefined;
         const details=JSON.stringify({version,browser:navigator.userAgent,page:location.origin+location.pathname,
             module:sanitize(module),code:'AES_STARTUP_'+kind.toUpperCase(),
@@ -102,6 +126,7 @@ namespace AESStartup {
     export function check() {
         if(!available())report('helpers',new Error('AES is not defined'),'shared');
         else if(!storageAvailable())report('storage',new Error('chrome.storage.local is unavailable'),'storage');
+        else trace('checks-passed');
     }
     function checkConnection() {
         if (shown !== 'updated' && runtimeDisconnected()) report('runtime',new Error('Extension context invalidated'),'updated');
@@ -109,8 +134,16 @@ namespace AESStartup {
     // Keep the toolbar probe independent of helpers, translations and stored settings.
     try {
         chrome.runtime.onMessage?.addListener((message, sender, reply) => {
+            if (message?.type === 'AES_HISTORY_PING' && chrome.runtime.id && sender.id === chrome.runtime.id &&
+                sender.url === chrome.runtime.getURL('background.js')) {
+                reply(true);
+                return;
+            }
             if (message?.type !== 'AES_STARTUP_STATUS' || !chrome.runtime.id ||
-                sender.id !== chrome.runtime.id || sender.url !== chrome.runtime.getURL('popup.html')) return;
+                sender.id !== chrome.runtime.id) return;
+            const fromOptions = sender.url === chrome.runtime.getURL('options.html');
+            if (!fromOptions && sender.url !== chrome.runtime.getURL('popup.html')) return;
+            const menu = document.getElementById('aes-menu');
             reply({
                 version,
                 readyState: document.readyState,
@@ -118,7 +151,10 @@ namespace AESStartup {
                 storageInterfaceAvailable: storageAvailable(),
                 preferenceReadStatus: typeof AESI18n !== 'undefined' ? AESI18n.preferenceReadStatus : undefined,
                 serverErrorDocument: typeof AESGamePage !== 'undefined' && AESGamePage.isErrorDocument(document),
-                menuMounted: !!document.getElementById('aes-menu'),
+                menuMounted: !!menu,
+                ...(fromOptions && dashboard && {recent}),
+                ...(fromOptions && {menuHasLayout: !!menu?.getClientRects().length,
+                    menubarPresent: !!document.querySelector('[role="menubar"]')}),
                 failureCode: shown ? 'AES_STARTUP_' + shown.toUpperCase() : null
             } satisfies AESModel.StartupStatus);
         });

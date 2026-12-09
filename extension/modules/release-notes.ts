@@ -1,5 +1,24 @@
 const AES_RELEASE_NOTES_STORAGE_KEY = "aesReleaseNotesSeenVersion"
 const AES_RELEASE_NOTES: Record<string, AESModel.ReleaseNotes | undefined> = {
+    "0.9.5": {
+        "title": "Release Notes",
+        "releaseDate": "2026-12-09",
+        "summary": "If the AES menu disappears, you can now copy a startup report from Options.",
+        "sections": [
+            {
+                "title": "Changed",
+                "items": [
+                    "Keep the affected Dashboard open and select Copy diagnostics in AES Options before reinstalling. The report includes recent startup events and stays on your device until you share it."
+                ]
+            },
+            {
+                "title": "Fixed",
+                "items": [
+                    "AES now detects a navigation bar that becomes available when the game updates an existing page element."
+                ]
+            }
+        ]
+    },
     "0.9.4": {
         "title": "Release Notes",
         "releaseDate": "2026-12-03",

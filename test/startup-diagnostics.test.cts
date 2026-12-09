@@ -128,7 +128,7 @@ test('a disconnected tab replaces an earlier feature error but respects dismissa
     assert.equal(w.document.getElementById('aes-startup-error'), null);
 });
 
-test('only the extension popup can request the current startup status', t => {
+test('only the extension popup and options page can request the current startup status', t => {
     let receive!: Listener;
     const w = page(t, 'en', {addListener: fn => { receive = fn; }});
     const popup = {id:'aes', url:'chrome-extension://aes/popup.html'};
@@ -138,7 +138,7 @@ test('only the extension popup can request the current startup status', t => {
         return result;
     };
     assert.equal(query({...popup, id:'other'}), undefined);
-    assert.equal(query({...popup, url:'chrome-extension://aes/options.html'}), undefined);
+    assert.equal(query({...popup, url:'chrome-extension://aes/other.html'}), undefined);
     assert.equal(query({...popup, url:'https://paine.airlinesim.aero/app/example'}), undefined);
     assert.equal(query(popup, 'AES_OTHER'), undefined);
     const initial = {
@@ -146,6 +146,10 @@ test('only the extension popup can request the current startup status', t => {
         storageInterfaceAvailable:true, preferenceReadStatus:undefined, serverErrorDocument:false, menuMounted:false, failureCode:null
     };
     // The document URL in this fixture includes a private query and fragment.
+    const {recent, ...optionsStatus} = query({...popup, url:'chrome-extension://aes/options.html'}) as Record<string, unknown> & {recent:{stage:string; at:number}[]};
+    assert.deepEqual(recent.map(entry => entry.stage), ['script-start']);
+    assert.ok(Number.isFinite(recent[0].at));
+    assert.deepEqual(optionsStatus, {...initial, menuHasLayout:false, menubarPresent:false});
     assert.deepEqual(query(), initial);
     const gamePage = readFileSync('build/extension/modules/game-page.js', 'utf8');
     w.AESGamePage = w.eval(gamePage + '\nAESGamePage');

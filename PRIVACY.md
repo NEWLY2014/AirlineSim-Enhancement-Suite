@@ -1,6 +1,6 @@
 # Privacy Policy
 
-Last updated: 2026-04-10
+Last updated: 2026-12-09
 
 AirlineSim Enhancement Suite ("AES") is a browser extension for improving the AirlineSim gameplay interface.
 
@@ -12,9 +12,11 @@ The extension reads information from AirlineSim pages where it is installed and 
 
 ## Local Storage
 
-AES stores data only on the user's device through `chrome.storage.local`. This data is used to provide extension features such as dashboards, history comparison, filtering, backup and restore, and reminders inside AirlineSim pages.
+AES stores gameplay data on the user's device through `chrome.storage.local`. This data is used to provide extension features such as dashboards, history comparison, filtering, backup and restore, and reminders inside AirlineSim pages.
 
 Users can remove stored AES data from the extension options page.
+
+AES keeps a separate, local IndexedDB startup history of the latest 256 activity events and 64 lifecycle, permission-change or failure events. Entries may include times, extension build, Dashboard world hostname, browser tab and document identifiers, and startup stage or failing AES module. The history survives browser restarts and is separate from gameplay backups. Selecting **Copy diagnostics** includes it in a local report. The player decides whether to share that report. Uninstalling AES removes the history.
 
 ## Backup and Restore
 

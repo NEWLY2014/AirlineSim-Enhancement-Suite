@@ -185,6 +185,8 @@
                 border: 1px solid #bad0e1;
                 color: #285979;
             }
+            #aes-startup-report[hidden] { display: none; }
+
             .log-file-actions {
                 display: flex;
                 gap: 0.5rem;
@@ -254,6 +256,14 @@
                     </div>
                 </div>
             </header>
+
+            <section class="backup-restore-section">
+                <div class="aes-section-body">
+                    <button type="button" class="btn btn-outline-secondary" id="aes-copy-startup">Copy diagnostics</button>
+                    <span id="aes-copy-result" aria-live="polite"></span>
+                    <textarea id="aes-startup-report" aria-label="Copy diagnostics" class="form-control" rows="8" readonly hidden></textarea>
+                </div>
+            </section>
 
             <!-- Backup and Restore Section -->
             <div class="backup-restore-section">
@@ -424,4 +434,6 @@
         </div>
     </body>
     <script src="options.js"></script>
+    <script src="modules/startup-history.js"></script>
+    <script src="options-diagnostics.js"></script>
 </html>

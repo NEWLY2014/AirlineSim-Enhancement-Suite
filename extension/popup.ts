@@ -1,5 +1,8 @@
 // The popup can report on a tab even when Chrome did not inject AES into it.
 (() => {
+    if (typeof AESStartupHistory !== 'undefined') {
+        void AESStartupHistory.append('activity', 'popup-script-start').catch(() => {});
+    }
     const manifest = chrome.runtime.getManifest();
     const version = manifest.version_name || manifest.version;
     document.getElementById('aes-openOptions-btn')?.addEventListener('click', () => chrome.runtime.openOptionsPage());

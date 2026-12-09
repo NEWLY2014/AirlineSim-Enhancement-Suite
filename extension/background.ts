@@ -4,6 +4,7 @@
 
 'use strict';
 declare function importScripts(...urls: string[]): void;
+importScripts('modules/startup-history.js', 'modules/startup-history-worker.js');
 importScripts('modules/page-queue.js');
 importScripts('modules/storage-coordinator.js');
 importScripts('modules/schedule-storage.js');

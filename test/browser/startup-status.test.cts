@@ -19,7 +19,7 @@ test('the toolbar reports the active game tab independently of the header, inclu
     });
     const url = 'https://paine.airlinesim.aero/app/enterprise/dashboard';
     let statusCode = 200;
-    let html = '<html lang="en"><div id="header"></div><main id="enterprise-dashboard"></main></html>';
+    let html = '<html lang="en"><div id="header"><div></div></div><main id="enterprise-dashboard"></main></html>';
     await context.route(url, route => route.fulfill({
         contentType: 'text/html', status: statusCode, body: html,
     }));
@@ -46,6 +46,21 @@ test('the toolbar reports the active game tab independently of the header, inclu
         await worker.evaluate(url => chrome.tabs.create({url, active: false}), popupUrl);
         return next;
     }
+    async function optionsReport() {
+        const options = await context!.newPage();
+        await options.goto('chrome-extension://' + extension.id + '/options.html');
+        await options.locator('#aes-copy-startup').click();
+        const report = options.locator('#aes-startup-report');
+        await expect(report).toHaveValue(/accessibleGameTabs/);
+        const result = JSON.parse(await report.inputValue());
+        await options.close();
+        await game.bringToFront();
+        return result;
+    }
+    const disconnected = await optionsReport();
+    expect(disconnected.storageRead).toBe('ok');
+    expect(disconnected.popupResources.every((file: {readable: boolean}) => file.readable)).toBe(true);
+    expect(disconnected.accessibleGameTabs).toMatchObject([{world:'paine.airlinesim.aero', page:'dashboard', siteAccess:true, startup:'unavailable'}]);
     let popup = await openPopup();
     await expect(popup.locator('#aes-page-status')).toContainText('No reply from this tab');
     await expect(popup.locator('#aes-version')).toContainText(await worker.evaluate(() => chrome.runtime.getManifest().version_name!));
@@ -57,12 +72,25 @@ test('the toolbar reports the active game tab independently of the header, inclu
     await expect(popup.locator('#aes-page-status')).toContainText('no AES menu yet');
     await popup.close();
 
-    await game.locator('#header').evaluate(header => { header.innerHTML = '<div role="menubar"></div>'; });
+    await game.locator('#header > div').evaluate(bar => bar.setAttribute('role', 'menubar'));
     await expect(game.locator('#aes-menu')).toHaveCount(1);
     popup = await openPopup();
     await expect(popup.locator('#aes-page-status')).toHaveText('Connected. The AES menu is present.');
     await popup.close();
 
+    const recovered = await optionsReport();
+    expect(recovered.accessibleGameTabs[0].startup).toMatchObject({menuMounted:true, menubarPresent:true});
+    const tabId = recovered.accessibleGameTabs[0].tab;
+    type HistoryEntry = {tab?:number; document?:string; event:string};
+    const history = recovered.history as HistoryEntry[];
+    const started = history.find(entry => entry.tab === tabId && entry.event === 'script-start');
+    expect(started?.document).toBeTruthy();
+    expect(history.some(entry => entry.tab === tabId && entry.event === 'dashboard-load-complete')).toBe(true);
+    const stages = history.filter(entry => entry.document === started!.document).map(entry => entry.event);
+    expect(stages.indexOf('menu-missing')).toBeGreaterThanOrEqual(0);
+    expect(stages.indexOf('menu-mounted')).toBeGreaterThan(stages.indexOf('menu-missing'));
+    expect(history.some(entry => entry.event === 'popup-script-start')).toBe(true);
+    expect(history.some(entry => entry.tab === tabId && entry.event === 'probe-answered')).toBe(true);
     html = '<title>AirlineSim — Unexpected Error</title><h1>Unexpected Error</h1>';
     await game.reload();
     popup = await openPopup();

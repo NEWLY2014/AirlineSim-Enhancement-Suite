@@ -62,6 +62,8 @@ declare namespace AESModel {
         storageInterfaceAvailable: boolean;
         preferenceReadStatus?: 'pending' | 'ready' | 'timeout' | 'error';
         menuMounted: boolean;
+        menuHasLayout?: boolean;
+        menubarPresent?: boolean;
         serverErrorDocument: boolean;
         failureCode: string | null;
     }

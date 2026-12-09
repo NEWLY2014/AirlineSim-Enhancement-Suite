@@ -45,21 +45,7 @@ https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/blob/next/PRIVACY.md
 
 ## Permissions Justification
 
-### `storage`
-
-Required to save AES settings and locally extracted AirlineSim gameplay data, including schedules, pricing history, fleet data, competitor monitoring data, and aircraft profitability data.
-
-### `unlimitedStorage`
-
-Required because local schedule, inventory history, competitor monitoring, and aircraft flight history can exceed the default extension storage quota for active AirlineSim users.
-
-### `declarativeContent`
-
-Required to show the extension action only on AirlineSim pages.
-
-### Host permission: `https://*.airlinesim.aero/`
-
-Required so AES can run content scripts on AirlineSim game pages and enhance the pages selected in the manifest.
+See the [permission justifications](../../CHROMEWEBSTORE.md#permission-justifications) for the current manifest.
 
 ## Single Purpose Statement
 
