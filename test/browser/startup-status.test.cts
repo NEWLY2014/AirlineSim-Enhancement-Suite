@@ -17,7 +17,7 @@ test('the toolbar reports the active game tab independently of the header, inclu
         channel: 'chromium', headless: true, ignoreDefaultArgs: ['--disable-extensions'],
         args: ['--enable-unsafe-extension-debugging', '--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'],
     });
-    const url = 'https://paine.airlinesim.aero/app/enterprise/dashboard';
+    const url = 'https://paine.airlinesim.aero/app/enterprise/dashboard;jsessionid=private-test-session';
     let statusCode = 200;
     let html = '<html lang="en"><div id="header"><div></div></div><main id="enterprise-dashboard"></main></html>';
     await context.route(url, route => route.fulfill({
@@ -58,6 +58,7 @@ test('the toolbar reports the active game tab independently of the header, inclu
         return result;
     }
     const disconnected = await optionsReport();
+    expect(JSON.stringify(disconnected)).not.toContain('private-test-session');
     expect(disconnected.storageRead).toBe('ok');
     expect(disconnected.popupResources.every((file: {readable: boolean}) => file.readable)).toBe(true);
     expect(disconnected.accessibleGameTabs).toMatchObject([{world:'paine.airlinesim.aero', page:'dashboard', siteAccess:true, startup:'unavailable'}]);
@@ -79,7 +80,7 @@ test('the toolbar reports the active game tab independently of the header, inclu
     await popup.close();
 
     const recovered = await optionsReport();
-    expect(recovered.accessibleGameTabs[0].startup).toMatchObject({menuMounted:true, menubarPresent:true});
+    expect(recovered.accessibleGameTabs[0].startup).toMatchObject({menuMounted:true, menuOwnedByCurrentInstance:true, menuTriggerHasLayout:true, menubarPresent:true, dashboardPhase:'waiting-context', dashboardTargetPresent:true, dashboardPanelPresent:false, dashboardSelectorPresent:false});
     const tabId = recovered.accessibleGameTabs[0].tab;
     type HistoryEntry = {tab?:number; document?:string; event:string};
     const history = recovered.history as HistoryEntry[];
@@ -87,6 +88,7 @@ test('the toolbar reports the active game tab independently of the header, inclu
     expect(started?.document).toBeTruthy();
     expect(history.some(entry => entry.tab === tabId && entry.event === 'dashboard-load-complete')).toBe(true);
     const stages = history.filter(entry => entry.document === started!.document).map(entry => entry.event);
+    expect(stages).toContain('dashboard-waiting-context');
     expect(stages.indexOf('menu-missing')).toBeGreaterThanOrEqual(0);
     expect(stages.indexOf('menu-mounted')).toBeGreaterThan(stages.indexOf('menu-missing'));
     expect(history.some(entry => entry.event === 'popup-script-start')).toBe(true);

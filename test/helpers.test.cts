@@ -235,6 +235,21 @@ test('menu starts when the existing header becomes a navigation target through a
     assert.equal(doc.querySelectorAll('#aes-menu').length, 1);
 });
 
+test('a new menu instance replaces inert markup left by an earlier instance', t => {
+    const p = page(settings + header);
+    t.after(p.close);
+    const doc = p.w.document;
+    const bar = doc.querySelector('[role="menubar"]')!;
+    bar.insertAdjacentHTML('beforeend', '<div id="aes-menu"><button>AES</button></div>');
+    const stale = doc.getElementById('aes-menu')!;
+    p.load('modules/aes-menu.js');
+    assert.equal(stale.isConnected, false);
+    const toggle = bar.querySelector<HTMLButtonElement>('#aes-menu > button')!;
+    toggle.click();
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(doc.querySelectorAll('#aes-menu').length, 1);
+});
+
 test('menu remains valid inside legacy navbar lists', () => {
     const p = page('<nav class="as-navbar-main"><ul class="navbar-nav"><li>Database</li></ul></nav>');
     p.load('modules/aes-menu.js');

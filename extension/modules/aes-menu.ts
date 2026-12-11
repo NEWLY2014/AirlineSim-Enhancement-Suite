@@ -3,6 +3,8 @@ class AESMenu {
     #legacy
     #button
     #menu
+    #fallback?: HTMLButtonElement
+    #visibility?: IntersectionObserver
     #onOutsideClick
     #onKeydown
 
@@ -24,18 +26,36 @@ class AESMenu {
                 if (this.#supportsHover()) this.#setOpen(false);
             });
         }
+        if (!this.#legacy && typeof IntersectionObserver !== 'undefined') {
+            // Observe the button itself: the wrapper has no box on mobile.
+            this.#visibility = new IntersectionObserver(([entry]) => {
+                if (!this.#container.isConnected) return;
+                const bar = target.getBoundingClientRect();
+                const headerOnScreen = bar.bottom > 0 && bar.top < window.innerHeight;
+                if (headerOnScreen && entry.intersectionRatio < 0.5) this.#showFallback();
+                else this.#removeFallback();
+            }, {threshold:[0, 0.5, 1]});
+            this.#visibility.observe(this.#button);
+        }
         this.#button.addEventListener('click', event => {
             event.preventDefault();
             if (this.#legacy) event.stopPropagation();
             this.#setOpen(Boolean(this.#menu.hidden));
         });
         this.#onOutsideClick = (event: MouseEvent) => {
-            if (event.target instanceof Node && !this.#container.contains(event.target)) this.#setOpen(false);
+            if (event.target instanceof Node && !this.#container.contains(event.target) && !this.#fallback?.contains(event.target)) this.#setOpen(false);
         };
         this.#onKeydown = (event: KeyboardEvent) => {
-            if (!this.#legacy && target.contains(event.target as Node) && !event.altKey && !event.ctrlKey && !event.metaKey) {
+            if (!this.#legacy && (target.contains(event.target as Node) || event.target === this.#fallback) && !event.altKey && !event.ctrlKey && !event.metaKey) {
                 const peers = Array.from(target.querySelectorAll<HTMLElement>(':scope > [role="menuitem"]:not([aria-disabled="true"]):not(:disabled)'));
-                const onToggle = event.target === this.#button;
+                const onToggle = event.target === this.#button || event.target === this.#fallback;
+                if (onToggle && (event.key === 'Enter' || event.key === ' ')) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    this.#setOpen(true);
+                    this.#menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+                    return;
+                }
                 const nativeNeighbor = event.key === 'ArrowLeft' ? peers.at(-1) : peers[0];
                 if (onToggle && nativeNeighbor && ['ArrowRight', 'ArrowLeft'].includes(event.key)) {
                     event.preventDefault();
@@ -49,7 +69,7 @@ class AESMenu {
                 if (entersAES && !target.querySelector(':scope > [aria-expanded="true"]')) {
                     event.preventDefault();
                     event.stopPropagation();
-                    this.#button.focus();
+                    (this.#fallback || this.#button).focus();
                     return;
                 }
                 if ((onToggle || this.#menu.contains(event.target as Node)) && ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) {
@@ -69,8 +89,14 @@ class AESMenu {
                 this.#setOpen(false);
             }
             if (event.key === 'Escape' && !this.#menu.hidden) {
+                const fromMenu = event.target instanceof Node &&
+                    (this.#container.contains(event.target) || event.target === this.#fallback);
                 this.#setOpen(false);
-                if (!document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) this.#button.focus();
+                if (fromMenu) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    (this.#fallback || this.#button).focus();
+                }
             }
         };
         this.#menu.addEventListener('click', () => this.#setOpen(false));
@@ -292,11 +318,47 @@ class AESMenu {
         return !window.matchMedia || window.matchMedia('(hover: hover) and (pointer: fine)').matches;
     }
 
+    #showFallback() {
+        if (this.#fallback?.isConnected) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.id = 'aes-overflow-toggle';
+        button.textContent = 'AES';
+        button.setAttribute('aria-haspopup', 'menu');
+        button.setAttribute('aria-controls', this.#menu.id);
+        button.setAttribute('aria-expanded', 'false');
+        button.addEventListener('click', () => this.#setOpen(Boolean(this.#menu.hidden)));
+        this.#setOpen(false);
+        this.#fallback = button;
+        document.body.append(button);
+    }
+
+    #removeFallback() {
+        if (!this.#fallback) return;
+        const restoreFocus = document.activeElement === this.#fallback || this.#menu.contains(document.activeElement);
+        this.#setOpen(false);
+        this.#fallback.remove();
+        this.#fallback = undefined;
+        if (restoreFocus) this.#button.focus();
+    }
+
+    owns(container: Element) {
+        return container === this.#container && this.#button.parentElement === container && this.#menu.parentElement === container;
+    }
+
     #setOpen(open: boolean) {
+        if (this.#menu.hasAttribute('popover') && this.#menu.matches(':popover-open')) this.#menu.hidePopover();
         this.#menu.hidden = !open;
         this.#container.classList.toggle("open", open);
         this.#button.setAttribute('aria-expanded', String(open));
         this.#button.toggleAttribute('data-popup-open', open);
+        this.#fallback?.setAttribute('aria-expanded', String(open));
+        this.#menu.removeAttribute('popover');
+        if (open && this.#fallback) {
+            this.#menu.setAttribute('popover', 'manual');
+            this.#menu.showPopover();
+            return;
+        }
         this.#menu.style.removeProperty('--aes-menu-shift');
         if (open && !this.#legacy && getComputedStyle(this.#menu).position === 'absolute') {
             const bounds = this.#menu.getBoundingClientRect();
@@ -305,6 +367,8 @@ class AESMenu {
     }
 
     destroy() {
+        this.#visibility?.disconnect();
+        this.#fallback?.remove();
         document.removeEventListener('pointerdown', this.#onOutsideClick);
         document.removeEventListener('click', this.#onOutsideClick);
         document.removeEventListener('keydown', this.#onKeydown, true);
@@ -329,8 +393,19 @@ AES.runContentScript("module:aes-menu", function() {
     }
 
     function ensureAESMenu() {
-        const existing = document.getElementById("aes-menu")
-        if (existing && !existing.closest("#as-navbar-meta-collapse")) {
+        if (!AES.isContextActive()) return false
+        let existing = document.getElementById("aes-menu")
+        if (!existing || !aesMenu?.owns(existing)) {
+            // The header can disappear before its replacement arrives. Retire listeners
+            // and the body-level fallback even when there is no new insertion point.
+            aesMenu?.destroy()
+            existing?.remove()
+            document.getElementById('aes-overflow-toggle')?.remove()
+            aesMenu = null
+            existing = null
+        }
+        if (existing && !existing.closest("#as-navbar-meta-collapse") &&
+            (existing.tagName === 'LI' || existing.parentElement === AES.getGameMenubar())) {
             if (existing.parentElement) aesMenu?.applyNativeTrigger(existing.parentElement)
             return true
         }
@@ -338,7 +413,7 @@ AES.runContentScript("module:aes-menu", function() {
         // The legacy portal can render only its top navigation. Prefer the
         // game menu again if the main navigation is hydrated later.
         const main = getMainTarget()
-        if (!main && existing) return true
+        if (!main && existing?.isConnected) return true
         const target = main || document.querySelector("#as-navbar-meta-collapse .navbar-nav > li:last-child")
         if (!target || !AES.isContextActive()) {
             return false
@@ -355,6 +430,7 @@ AES.runContentScript("module:aes-menu", function() {
         const mounted = ensureAESMenu()
         if (typeof AESStartup !== 'undefined') AESStartup.menuState(mounted)
     }
+    if (typeof AESStartup !== 'undefined') AESStartup.registerMenuProbe(menu => aesMenu?.owns(menu) ?? false)
     updateMenu()
     // The game can identify an existing header as the menubar without inserting another node.
     observer.observe(document, {

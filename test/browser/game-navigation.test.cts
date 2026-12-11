@@ -46,6 +46,37 @@ test('shared tools start on the React entry routes and schedule tools match the 
     const drawer = page.locator('[role="dialog"][data-swipe-direction]');
     const versionButton = drawer.getByRole('button', { name: /^AES: v/ });
     const asButton = drawer.locator('button:not(.aes-drawer-version)');
+    const clipping = await page.addStyleTag({content:'[role=menubar]{width:100px;overflow:hidden} [role=menubar]>button{min-width:90px}'});
+    const fallback = page.locator('#aes-overflow-toggle');
+    for (const key of ['Enter', 'Space']) {
+        await fallback.press(key);
+        await expect(menu.getByRole('menuitem').first()).toBeFocused();
+        await page.keyboard.press('Escape');
+        await expect(fallback).toBeFocused();
+    }
+    const headerMarkup = await page.getByRole('menubar').evaluate(bar => {
+        const markup = bar.outerHTML;
+        const placeholder = document.createElement('div');
+        placeholder.id = 'fixture-menubar-placeholder';
+        bar.replaceWith(placeholder);
+        return markup;
+    });
+    await expect(fallback).toHaveCount(0);
+    await page.locator('#fixture-menubar-placeholder').evaluate((placeholder, markup) => {
+        placeholder.outerHTML = markup;
+    }, headerMarkup);
+    await fallback.click();
+    await menu.getByRole('menuitem', {name:'About AES'}).click();
+    await expect(page.locator('#aes-about-dialog')).toBeVisible();
+    await page.locator('#aes-about-dialog button').click();
+    await clipping.evaluate(style => style.parentNode?.removeChild(style));
+    await expect(fallback).toHaveCount(0);
+    // Cloning a React header preserves IDs and layout, but discards event listeners.
+    await page.getByRole('menubar').evaluate(bar => bar.replaceWith(bar.cloneNode(true)));
+    await toggle.click();
+    await expect(menu).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeHidden();
     for (const width of [1280, 1200, 901, 900, 375, 320]) {
         await page.setViewportSize({width, height:760});
         for (const theme of ['classic', 'light', 'dark']) {

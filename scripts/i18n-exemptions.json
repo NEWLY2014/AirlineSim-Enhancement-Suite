@@ -21,6 +21,7 @@
   "CARGO FLIGHT": "Existing game text used to identify or parse native UI; never rendered by AES",
   "Home": "KeyboardEvent.key protocol values",
   "End": "KeyboardEvent.key protocol values",
+  "Enter": "KeyboardEvent.key protocol values",
   "Escape": "KeyboardEvent.key protocol values",
   ".as-page-fleet-management a[href*=\"select~all\"],": "CSS selector or class list",
   ".as-page-fleet-management a[href*=\"select~none\"],": "CSS selector or class list",

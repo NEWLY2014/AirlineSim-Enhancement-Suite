@@ -1080,3 +1080,25 @@
     .aes-fleet-filter-count { display: block; margin-inline-start: 0; }
 }
 @media (max-width: 360px) { .aes-fleet-filter-grid { grid-template-columns: minmax(0,1fr); } }
+
+/* Keep the same menu reachable outside a clipped Gen-3 header. */
+#aes-overflow-toggle {
+    position: fixed;
+    right: 12px;
+    bottom: calc(var(--main-menu-footer-height, 56px) + 8px);
+    z-index: 1100;
+    padding: 6px 12px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    background: var(--nav-menu-popup-color-background, Canvas);
+    color: var(--color-text-emphasis, CanvasText);
+    cursor: pointer;
+}
+#aes-menu.aes-navigation .aes-menu-items[popover] {
+    position: fixed;
+    inset: auto 12px calc(var(--main-menu-footer-height, 56px) + 52px) auto;
+    margin: 0;
+    max-width: calc(100vw - 24px);
+    min-width: min(16rem, calc(100vw - 24px));
+    max-height: calc(100dvh - var(--main-menu-footer-height, 56px) - 64px);
+}
