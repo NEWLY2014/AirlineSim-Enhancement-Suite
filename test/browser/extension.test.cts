@@ -106,7 +106,31 @@ test('Chromium loads the extension runtime, exports real storage and injects the
     const openedOptions = await optionsReady;
     await openedOptions.waitForURL(`chrome-extension://${id}/options.html`);
     await page.goto('https://paine.airlinesim.aero/app/enterprise/dashboard');
-    await page.locator('#aes-dashboard-root').waitFor();
+    const panel = page.locator('#aes-dashboard-root');
+    await panel.evaluate(root => {
+        root.setAttribute('data-redrawn', 'true');
+        root.replaceChildren(...Array.from(root.children, child => child.cloneNode(true)));
+    });
+    await page.locator('#aes-dashboard-root:not([data-redrawn])').waitFor();
+    // Exercise Chrome's actual toolbar popup while the Dashboard is the active tab.
+    await page.bringToFront();
+    await worker.evaluate(() => chrome.action.openPopup());
+    await expect.poll(() => openedOptions.evaluate(() => {
+        const [popup] = chrome.extension.getViews({type:'popup'});
+        const status = popup?.document.getElementById('aes-page-status');
+        const button = popup?.document.getElementById('aes-openOptions-btn');
+        return status?.getBoundingClientRect().height && button?.getBoundingClientRect().width
+            ? status.textContent : '';
+    })).toBe('Connected. The AES menu is present.');
+    await expect.poll(async () => {
+        const copy = openedOptions.locator('#aes-copy-startup');
+        await copy.evaluate(button => (button as HTMLElement).click());
+        await expect(copy).toBeEnabled();
+        const raw = await openedOptions.locator('#aes-startup-report').inputValue();
+        return JSON.parse(raw).history.filter((entry: {detail?:string}) => entry.detail === 'toolbar')
+            .map((entry: {event:string}) => entry.event);
+    }).toEqual(['popup-script-start', 'popup-controls-ready', 'popup-status-ready']);
+    await openedOptions.evaluate(() => chrome.extension.getViews({type:'popup'})[0]?.close());
     await page.locator('#aes-select-dashboard-main').selectOption('routeManagement');
     // Exercise the content-script sender/document identity and background CAS in Chrome.
     assert.equal(await worker.evaluate(async () => {
@@ -135,7 +159,8 @@ test('Chromium loads the extension runtime, exports real storage and injects the
         throw new Error('Queue browser condition timed out');
     };
     assert.equal(await page.locator('#aes-table-routeManagement tbody input:checked').count(), 10);
-    await waitUntil(()=>inventoryRequests.length>=1);
+    // Start the observation window once all five blocked requests have actually arrived.
+    await waitUntil(()=>inventoryRequests.length>=5);
     await new Promise(resolve=>setTimeout(resolve,1700));
     assert.equal(inventoryRequests.length,5,'five loading tabs fill the queue; the sixth waits');
     releaseFirst();

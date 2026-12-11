@@ -1,8 +1,12 @@
 // The popup can report on a tab even when Chrome did not inject AES into it.
 (() => {
-    if (typeof AESStartupHistory !== 'undefined') {
-        void AESStartupHistory.append('activity', 'popup-script-start').catch(() => {});
+    const surface = chrome.extension?.getViews?.({type:'popup'}).includes(window) ? 'toolbar' : 'page';
+    function record(event: 'popup-script-start' | 'popup-controls-ready' | 'popup-status-ready') {
+        if (typeof AESStartupHistory !== 'undefined') {
+            void AESStartupHistory.append('activity', event, {detail:surface}).catch(() => {});
+        }
     }
+    record('popup-script-start');
     const manifest = chrome.runtime.getManifest();
     const version = manifest.version_name || manifest.version;
     document.getElementById('aes-openOptions-btn')?.addEventListener('click', () => chrome.runtime.openOptionsPage());
@@ -58,6 +62,8 @@
         AESI18n.localize(document.body);
         document.getElementById('aes-version')!.textContent = AESI18n.t('Version {0}', {0: version});
         const status = document.getElementById('aes-page-status')!;
+        record('popup-controls-ready');
         status.textContent = await pageStatus(status);
+        record('popup-status-ready');
     });
 })();
