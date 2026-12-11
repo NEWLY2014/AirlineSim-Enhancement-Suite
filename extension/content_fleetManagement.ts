@@ -318,7 +318,7 @@ function fltmng_getStorageData(sameRows: () => boolean) {
         keys.push(key);
     });
     aircraftFleetKey = server + airline.id + 'aircraftFleet';
-    void AES.readAircraftPageData([...keys, aircraftFleetKey]).then(result => {
+    void AES.readPageData([...keys, aircraftFleetKey]).then(result => {
         if (!sameRows()) {
             extracting = false;
             initializeFleetManagement();

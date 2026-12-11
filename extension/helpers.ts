@@ -581,12 +581,14 @@ class AES {
     }
 
     /** Retry a failed read once on the same page. Never treat a failure as an empty record. */
-    static async readAircraftPageData(keys: string[]) {
+    static async readPageData(keys: string[], timeoutMs?: number) {
         const href = location.href;
         for (let attempt = 0; ; attempt++) {
             if (!AES.isContextActive() || location.href !== href) throw new Error(AESI18n.t('The page changed.'));
+            let timer: number | undefined;
             try {
                 return await new Promise<Record<string, unknown>>((resolve, reject) => {
+                    if (timeoutMs) timer = window.setTimeout(() => reject(new Error(AESI18n.t('Unable to read settings.'))), timeoutMs);
                     chrome.storage.local.get(keys, result => {
                         const error = chrome.runtime.lastError;
                         if (error) reject(new Error(error.message));
@@ -595,9 +597,11 @@ class AES {
                     });
                 });
             } catch (error) {
-                if (attempt) throw error;
-                await AES.sleep(150);
+                if (attempt || !AES.isContextActive() || location.href !== href) throw error;
+            } finally {
+                window.clearTimeout(timer);
             }
+            await AES.sleep(150);
         }
     }
 

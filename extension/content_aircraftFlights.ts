@@ -84,7 +84,7 @@ async function getStorageData() {
     keys.push(flightPlanHubKey,summaryKey);
     let result: Record<string, unknown>;
     try {
-        result = await AES.readAircraftPageData(keys);
+        result = await AES.readPageData(keys);
     } catch (error) {
         if (!AES.isContextActive()) return;
         if (typeof AESStartup !== 'undefined') AESStartup.report('content_aircraftFlights', error, 'storage');
@@ -948,7 +948,7 @@ function refreshHubSummary() {
 }
 
 async function readAircraftFleetMatches(): Promise<AESModel.AircraftFleetMatch[]> {
-    const result = await AES.readAircraftPageData([aircraftFleetKey]);
+    const result = await AES.readPageData([aircraftFleetKey]);
     const fleetData = AES.readFleetRecord(result[aircraftFleetKey]);
     const aircraft = fleetData?.fleet.find(item => item.aircraftId == aircraftFlightData.aircraftId);
     if (!fleetData || !aircraft) return [];

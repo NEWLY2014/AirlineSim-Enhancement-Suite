@@ -75,7 +75,7 @@ async function aircraftFlightPlanInit() {
 
     let result: Record<string, unknown>;
     try {
-        result = await AES.readAircraftPageData([afp_getTemplateKey(), afp_getJobKey(), afp_getOffsetDaysKey()]);
+        result = await AES.readPageData([afp_getTemplateKey(), afp_getJobKey(), afp_getOffsetDaysKey()]);
     } catch (error) {
         if (!AES.isContextActive()) return;
         if (typeof AESStartup !== 'undefined') AESStartup.report('content_aircraftFlightPlan', error, 'storage');
