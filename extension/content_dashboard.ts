@@ -37,6 +37,7 @@ function dashboardCallbackSucceeded(revision?: number) {
     }
     return AES.isContextActive() && (revision === undefined || revision === dashboardRevision);
 }
+if (typeof AESStartup !== 'undefined') AESStartup.setDashboardPhase('waiting-context');
 AES.runContentScript("content_dashboard", function() {
     if (!nativeDashboardStorage) {
         throw new Error(AESI18n.t("chrome.storage.local is unavailable"));
@@ -44,71 +45,78 @@ AES.runContentScript("content_dashboard", function() {
     waitForDashboard();
 });
 
+function readDashboardAirline() {
+    if (!document.getElementById('enterprise-dashboard') || !AES.hasServerTime()) return null;
+    const current = AES.getCurrentAirline();
+    if (current.id) return current;
+    // Only legacy dashboards identify the controlled airline through a facts table.
+    if (!document.querySelector('.as-panel.facts table')) return null;
+    const legacy = AES.getAirline(false);
+    return legacy?.id ? legacy : null;
+}
+
 function waitForDashboard() {
-    AES.waitForElement(function() {
-        if (!document.getElementById('enterprise-dashboard') || !AES.hasServerTime()) return false;
-        const current = AES.getCurrentAirline();
-        // Only legacy dashboards identify the controlled airline through a facts table.
-        if (!current.id && !document.querySelector('.as-panel.facts table')) return false;
-        const resolved = current.id ? current : AES.getAirline(false);
-        if (!resolved?.id) return false;
-        airline = resolved;
-        return true;
-    }, initializeDashboard, {
+    if (typeof AESStartup !== 'undefined') AESStartup.setDashboardPhase('waiting-context');
+    AES.waitForElement(() => !!readDashboardAirline(), initializeDashboard, {
         scriptName: "content_dashboard",
         errorMessage: "Dashboard insertion target #enterprise-dashboard was not found"
     });
 }
 
-function initializeDashboard() {
+async function initializeDashboard() {
+    const initialUrl = location.href;
     const target = document.getElementById('enterprise-dashboard');
+    if (typeof AESStartup !== 'undefined') AESStartup.setDashboardPhase('reading-settings');
+    let result: Record<string, unknown>;
+    try {
+        result = await AES.readPageData(['settings'], 5000);
+    } catch (error) {
+        if (!AES.isContextActive()) return;
+        if (location.href !== initialUrl) {
+            if (/^\/app\/enterprise\/dashboard(?:[;/]|$)/.test(location.pathname)) waitForDashboard();
+            return;
+        }
+        if (typeof AESStartup !== 'undefined') AESStartup.setDashboardPhase('settings-failed');
+        throw error;
+    }
+    if (!AES.isContextActive()) return;
+    const current = readDashboardAirline();
+    if (!current || !target?.isConnected || document.getElementById('enterprise-dashboard') !== target) {
+        waitForDashboard();
+        return;
+    }
+    airline = current;
     todayDate = AES.getServerDate();
     server = AES.getServerName();
-    dashboardStorage.get(['settings'], function(result) {
-        AES.tryRun("content_dashboard", function() {
-            if (!target?.isConnected) { waitForDashboard(); return; }
-            settings = readDashboardSettings(result.settings);
-            let settingsInitialized = ensureDashboardSettings();
-            let filterScopeChanged = normalizeDashboardFilterScope();
-
-            const initializedSettings = settings;
-            displayDashboard();
-            const panel = document.getElementById('aes-dashboard-root')!;
-            AES.setElementLanguage(panel);
-            const observer = new MutationObserver(() => {
-                if (panel.isConnected) return;
-                observer.disconnect();
-                if (!AES.isContextActive()) return;
-                dashboardRevision++;
-                window.clearTimeout(routeManagementFilterTimer);
-                waitForDashboard();
-            });
-            observer.observe(document.documentElement, { childList: true, subtree: true });
-            dashboardHandle();
-            $("#aes-select-dashboard-main").change(function() {
-                dashboardHandle();
-            });
-            if (settingsInitialized || filterScopeChanged) {
-                updateDashboardSettings(function(currentSettings) {
-                    currentSettings.general = initializedSettings.general;
-                    currentSettings.routeManagement = currentSettings.routeManagement || AESDashboardDefaults.getDefaultRouteManagementSettings();
-                    if (!currentSettings.competitorMonitoring || typeof currentSettings.competitorMonitoring != 'object' || Array.isArray(currentSettings.competitorMonitoring)) {
-                        currentSettings.competitorMonitoring = {tableColumns: [], filter: []};
-                    }
-                    currentSettings.aircraftProfitability = currentSettings.aircraftProfitability || {filter: [], hideColumn: []};
-                    currentSettings.general.dashboardFilterScopeKey = initializedSettings.general.dashboardFilterScopeKey;
-                    currentSettings.routeManagement.tableColumns = initializedSettings.routeManagement.tableColumns;
-                    currentSettings.routeManagement.filter = initializedSettings.routeManagement.filter;
-                    currentSettings.competitorMonitoring.tableColumns = initializedSettings.competitorMonitoring.tableColumns;
-                    currentSettings.competitorMonitoring.filter = initializedSettings.competitorMonitoring.filter;
-                    currentSettings.competitorMonitoring.migrationFlags = initializedSettings.competitorMonitoring.migrationFlags;
-                    currentSettings.aircraftProfitability.filter = initializedSettings.aircraftProfitability.filter;
-                }, function(updatedSettings) {
-                    settings = updatedSettings;
-                });
-            }
-        });
+    settings = readDashboardSettings(result.settings);
+    const scope = getDashboardFilterScopeKey();
+    const previousScope = settings.general.dashboardFilterScopeKey;
+    const needsMigration = normalizeDashboardFilterScope(settings, scope);
+    displayDashboard();
+    const panel = document.getElementById('aes-dashboard-root')!;
+    const selector = panel.querySelector<HTMLSelectElement>('#aes-select-dashboard-main')!;
+    AES.setElementLanguage(panel);
+    const observer = new MutationObserver(() => {
+        if (panel.isConnected && panel.contains(selector) && target.isConnected) return;
+        observer.disconnect();
+        if (!AES.isContextActive()) return;
+        panel.remove();
+        dashboardRevision++;
+        window.clearTimeout(routeManagementFilterTimer);
+        waitForDashboard();
     });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    $(selector).on('change', () => dashboardHandle(true));
+    dashboardHandle(false);
+    if (typeof AESStartup !== 'undefined') AESStartup.setDashboardPhase('mounted');
+    if (needsMigration) {
+        updateDashboardSettings(current => {
+            // Other tabs can change preferences or switch airline during the initial read.
+            // Recalculate migrations from the latest CAS snapshot on every attempt.
+            const latestScope = current.general.dashboardFilterScopeKey;
+            if (latestScope === previousScope || latestScope === scope) normalizeDashboardFilterScope(current, scope);
+        });
+    }
 }
 
 function displayDashboard() {
@@ -123,9 +131,7 @@ function displayDashboard() {
     <h3>AirlineSim Enhancement Suite Dashboard</h3>
     <div class="as-panel">
       <div class="form-group">
-        <label class="control-label">
-          <span for="aes-select-dashboard-main">Show Dashboard</span>
-        </label>
+        <label class="control-label" for="aes-select-dashboard-main">Show Dashboard</label>
         <select class="form-control" id="aes-select-dashboard-main">
           <option value="general" selected="selected">General</option>
           <option value="routeManagement">Route Management</option>
@@ -139,27 +145,15 @@ function displayDashboard() {
     </div>
     `)
     );
-    let normalizedDefaultDashboard = normalizeDashboardTab(settings.general.defaultDashboard);
-    if (normalizedDefaultDashboard != settings.general.defaultDashboard) {
-        settings.general.defaultDashboard = normalizedDefaultDashboard;
-        updateDashboardSettings(function(currentSettings) {
-            currentSettings.general.defaultDashboard = normalizedDefaultDashboard;
-        }, function(updatedSettings) {
-            settings = updatedSettings;
-        });
-    }
-    $("#aes-select-dashboard-main").val(normalizedDefaultDashboard);
+    $("#aes-select-dashboard-main").val(normalizeDashboardTab(settings.general.defaultDashboard));
 }
 
-function dashboardHandle() {
-    let value = normalizeDashboardTab($("#aes-select-dashboard-main").val());
-    $("#aes-select-dashboard-main").val(value);
-    settings.general.defaultDashboard = value;
-    updateDashboardSettings(function(currentSettings) {
-        currentSettings.general.defaultDashboard = value;
-    }, function(updatedSettings) {
-        settings = updatedSettings;
-    });
+function dashboardHandle(saveSelection: boolean) {
+    const value = normalizeDashboardTab($("#aes-select-dashboard-main").val());
+    if (saveSelection) {
+        settings.general.defaultDashboard = value;
+        updateDashboardSettings(current => { current.general.defaultDashboard = value; });
+    }
     switch (value) {
         case 'general':
             displayGeneral();
@@ -183,19 +177,6 @@ function normalizeDashboardTab(value: unknown) {
     return typeof value === 'string' && allowed.indexOf(value) != -1 ? value : 'general';
 }
 
-function ensureDashboardSettings() {
-    let changed = false;
-    if (!settings.general || typeof settings.general !== 'object') {
-        settings.general = {};
-        changed = true;
-    }
-    if (!settings.general.defaultDashboard) {
-        settings.general.defaultDashboard = 'general';
-        changed = true;
-    }
-    return changed;
-}
-
 function getDashboardFilterScopeKey() {
     let airlineKey = '';
     if (airline) {
@@ -204,19 +185,18 @@ function getDashboardFilterScopeKey() {
     return server + ':' + airlineKey;
 }
 
-function normalizeDashboardFilterScope() {
+function normalizeDashboardFilterScope(settings: AESModel.DashboardSettings, currentScope: string) {
     if (!settings || !settings.general) {
         return false;
     }
 
-    let currentScope = getDashboardFilterScopeKey();
     let previousScope = settings.general.dashboardFilterScopeKey;
     let changed = false;
 
-    if (ensureRouteManagementSettings()) {
+    if (ensureRouteManagementSettings(settings)) {
         changed = true;
     }
-    if (ensureCompetitorMonitoringSettings()) {
+    if (ensureCompetitorMonitoringSettings(settings)) {
         changed = true;
     }
     if (!settings.aircraftProfitability) {
@@ -952,7 +932,7 @@ function buildGeneratedDashboardColumns(tableOptionsRule: AESModel.DashboardGene
 //Route Management Dashboard
 function displayRouteManagement() {
     dashboardRevision++;
-    if (ensureRouteManagementSettings()) {
+    if (ensureRouteManagementSettings(settings)) {
         updateDashboardSettings(function(currentSettings) {
             currentSettings.routeManagement = settings.routeManagement;
         }, function(updatedSettings) {
@@ -989,13 +969,9 @@ function displayRouteManagement() {
 }
 
 
-function setDefaultRouteManagementSettings() {
-    settings.routeManagement = AESDashboardDefaults.getDefaultRouteManagementSettings();
-}
-
-function ensureRouteManagementSettings() {
+function ensureRouteManagementSettings(settings: AESModel.DashboardSettings) {
     if (!settings.routeManagement || typeof settings.routeManagement !== 'object') {
-        setDefaultRouteManagementSettings();
+        settings.routeManagement = AESDashboardDefaults.getDefaultRouteManagementSettings();
         return true;
     }
 
@@ -1642,7 +1618,7 @@ function displayCompetitorMonitoring() {
     let div = $('<div id="aes-div-dashboard-competitorMonitoring" class="as-panel"></div>').append(AESI18n.html('<p class="warning">Loading competitor monitoring data...</p>'));
 
     //Check Competitor Monitoring Settings
-    ensureCompetitorMonitoringSettings();
+    ensureCompetitorMonitoringSettings(settings);
 
     //Display airlines table
     displayCompetitorMonitoringAirlinesTable(div);
@@ -2044,7 +2020,7 @@ function displayCompetitorMonitoringAirlinesTable(div: JQuery) {
                 currentSettings.competitorMonitoring.migrationFlags = settings.competitorMonitoring.migrationFlags;
             }, function(updatedSettings) {
                 settings = updatedSettings;
-                ensureCompetitorMonitoringSettings();
+                ensureCompetitorMonitoringSettings(settings);
                 loadSchedulesAndDisplayTable();
             });
             };
@@ -2416,18 +2392,10 @@ function getSelectedCompetitorRows(table: JQuery) {
 }
 
 
-function setDefaultCompetitorMonitoringSettings() {
-    let columns = AESDashboardDefaults.getDefaultCompetitorMonitoringColumns();
-    settings.competitorMonitoring = {
-        tableColumns: columns,
-        filter: []
-    };
-}
-
-function ensureCompetitorMonitoringSettings() {
+function ensureCompetitorMonitoringSettings(settings: AESModel.DashboardSettings) {
     let changed = false;
     if (!settings.competitorMonitoring || typeof settings.competitorMonitoring != 'object' || Array.isArray(settings.competitorMonitoring)) {
-        setDefaultCompetitorMonitoringSettings();
+        settings.competitorMonitoring = {tableColumns: AESDashboardDefaults.getDefaultCompetitorMonitoringColumns(), filter: []};
         return true;
     }
 

@@ -40,6 +40,140 @@ test('dashboard mounts after a late game context and remounts when the native da
     assert.equal(p.errors.length,0);
 });
 
+test('dashboard restores the feature selector after the game replaces only the panel contents', async t => {
+    const p = dashboard(t);
+    await load(p);
+    const panel = p.w.document.getElementById('aes-dashboard-root')!;
+    panel.replaceChildren(...Array.from(panel.children, child => child.cloneNode(true)));
+    await until(() => !panel.isConnected);
+    p.w.$('#aes-select-dashboard-main').val('routeManagement').trigger('change');
+    await until(() => p.w.document.querySelector('#aes-div-dashboard-routeManagement'));
+    assert.equal(p.w.document.querySelectorAll('#aes-select-dashboard-main').length, 1);
+});
+
+test('dashboard retries a transient settings read failure and opens the saved tab', async t => {
+    const p = dashboard(t, 'routeManagement');
+    const get = p.w.chrome.storage.local.get;
+    let failed = false;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (!failed && Array.isArray(keys) && keys.length === 1 && keys[0] === 'settings') {
+            failed = true;
+            p.w.chrome.runtime.lastError = {message: 'Temporary storage read failure'};
+            try { callback!({}); } finally { delete p.w.chrome.runtime.lastError; }
+            return;
+        }
+        get(keys, callback);
+    };
+    await load(p, '#aes-div-dashboard-routeManagement');
+    assert.ok(failed);
+    assert.equal(p.saved.settings.general.defaultDashboard, 'routeManagement');
+});
+
+test('a late first settings callback cannot overwrite the Dashboard after timeout recovery', async t => {
+    const p = dashboard(t, 'routeManagement');
+    const get = p.w.chrome.storage.local.get;
+    const setTimeout = p.w.setTimeout.bind(p.w);
+    p.w.setTimeout = (handler, delay, ...args) => setTimeout(handler, delay === 5000 ? 10 : delay, ...args);
+    let lateReply: (() => void) | undefined;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (!lateReply && Array.isArray(keys) && keys.length === 1 && keys[0] === 'settings') {
+            lateReply = () => callback!({settings:{general:{defaultDashboard:'general'}}});
+            return;
+        }
+        get(keys, callback);
+    };
+    await load(p, '#aes-div-dashboard-routeManagement');
+    lateReply!();
+    await Promise.resolve();
+    assert.equal(p.w.$('#aes-select-dashboard-main').val(), 'routeManagement');
+    assert.equal(p.w.document.querySelectorAll('#aes-dashboard-root').length, 1);
+});
+
+test('Dashboard startup migrates the latest settings without replacing a concurrent preference change', async t => {
+    const p = dashboard(t);
+    const get = p.w.chrome.storage.local.get;
+    let release: (() => void) | undefined;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (!release && Array.isArray(keys) && keys[0] === 'settings') {
+            return get(keys, result => { release = () => callback!(result); });
+        }
+        return get(keys, callback);
+    };
+    p.load('content_dashboard.js');
+    await until(() => release);
+    p.saved.settings.general.defaultDashboard = 'aircraftProfitability';
+    p.saved.settings.general.concurrentOption = 'keep';
+    p.saved.settings.routeManagement = {filter:[{value:'AAA'}]};
+    release!();
+    await until(() => p.saved.settings.general.dashboardFilterScopeKey === 'paine:42');
+    assert.equal(p.saved.settings.general.defaultDashboard, 'aircraftProfitability');
+    assert.equal(p.saved.settings.general.concurrentOption, 'keep');
+    assert.deepEqual(p.saved.settings.routeManagement.filter, [{value:'AAA'}]);
+});
+
+test('a Dashboard settings read uses the current airline if the game switches enterprise in place', async t => {
+    const p = dashboard(t, 'routeManagement');
+    const get = p.w.chrome.storage.local.get;
+    const requested: string[] = [];
+    let release: (() => void) | undefined;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (Array.isArray(keys)) requested.push(...keys);
+        if (!release && Array.isArray(keys) && keys[0] === 'settings') {
+            return get(keys, result => { release = () => callback!(result); });
+        }
+        return get(keys, callback);
+    };
+    p.load('content_dashboard.js');
+    await until(() => release);
+    const script = p.w.document.querySelector('script')!;
+    script.textContent = script.textContent!.replace('"fixedEnterpriseId":42', '"fixedEnterpriseId":77');
+    release!();
+    await until(() => p.saved.settings.general.dashboardFilterScopeKey === 'paine:77');
+    assert.ok(requested.includes('paine77schedule'));
+    assert.ok(!requested.includes('paine42schedule'));
+});
+
+test('same-document Dashboard navigation during startup restarts the read without reporting storage failure', async t => {
+    const p = dashboard(t, 'routeManagement');
+    const get = p.w.chrome.storage.local.get;
+    let release: (() => void) | undefined;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (!release && Array.isArray(keys) && keys[0] === 'settings') {
+            release = () => get(keys, callback);
+            return;
+        }
+        return get(keys, callback);
+    };
+    p.load('content_dashboard.js');
+    await until(() => release);
+    p.w.history.replaceState(null, '', '#overview');
+    release!();
+    await until(() => p.w.document.getElementById('aes-div-dashboard-routeManagement'));
+    assert.equal(p.errors.length, 0);
+});
+
+test('exhausting both Dashboard settings reads leaves data intact and reports one failure', async t => {
+    const p = dashboard(t, 'competitorMonitoring');
+    const snapshot = structuredClone(p.saved.settings);
+    const get = p.w.chrome.storage.local.get;
+    let reads = 0;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (Array.isArray(keys) && keys[0] === 'settings') {
+            ++reads;
+            p.w.chrome.runtime.lastError = {message:'Temporary storage read failure'};
+            try { callback!({}); } finally { delete p.w.chrome.runtime.lastError; }
+            return;
+        }
+        return get(keys, callback);
+    };
+    p.load('content_dashboard.js');
+    await until(() => p.errors.length);
+    assert.equal(reads, 2);
+    assert.equal(p.errors.length, 1);
+    assert.deepEqual(p.saved.settings, snapshot);
+    assert.equal(p.w.document.getElementById('aes-dashboard-root'), null);
+});
+
 test('legacy dashboard resolves its airline from the native facts table',async t=>{
     const html='<script>window.frontendSettings = {"server":{"time":"2026-09-08T00:00:00Z"}};</script>'+
         '<div id="enterprise-dashboard"><a href="/app/info/enterprises/77?tab=2">Other Air</a><div class="as-panel facts"><table><tbody>'+
