@@ -28,6 +28,7 @@
         });
     });
     const stages = new Set(['script-start','reload','navigate','back_forward','discard-reload','bfcache-restore',
+        'dashboard-waiting-context','dashboard-reading-settings','dashboard-settings-failed','dashboard-mounted',
         'menu-mounted','menu-missing','checks-passed','failure-shared','failure-storage','failure-target','failure-init','failure-updated']);
     chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         if (msg?.type !== 'AES_STARTUP_EVENT' || sender.id !== chrome.runtime.id || sender.frameId !== 0 ||
@@ -36,7 +37,7 @@
         if (!match || sender.tab?.id === undefined) return;
         const fields = {world:match[1], tab:sender.tab.id, document:sender.documentId, observedAt:msg.at,
             detail: msg.stage.startsWith('failure-') && typeof msg.module === 'string' && /^[a-zA-Z0-9_:/.-]{1,80}$/.test(msg.module) ? msg.module : undefined};
-        void AESStartupHistory.append(msg.stage.startsWith('failure-') ? 'changes' : 'activity', msg.stage, fields)
+        void AESStartupHistory.append(msg.stage.startsWith('failure-') || msg.stage === 'dashboard-settings-failed' ? 'changes' : 'activity', msg.stage, fields)
             .then(() => reply(true), () => reply(false));
         return true;
     });

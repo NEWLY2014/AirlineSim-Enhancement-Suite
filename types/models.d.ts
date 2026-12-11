@@ -55,6 +55,7 @@ declare namespace AESModel {
     type WaitResult = Element | ArrayLike<Element> | boolean | string | number | null | undefined;
     type WaitTarget = string | string[] | (() => WaitResult);
     type Initializer = () => void | Promise<void>;
+    type DashboardPhase = 'waiting-context' | 'reading-settings' | 'settings-failed' | 'mounted';
     interface StartupStatus {
         version: string;
         readyState: DocumentReadyState;
@@ -62,6 +63,12 @@ declare namespace AESModel {
         storageInterfaceAvailable: boolean;
         preferenceReadStatus?: 'pending' | 'ready' | 'timeout' | 'error';
         menuMounted: boolean;
+        dashboardPhase?: DashboardPhase | 'not-started';
+        dashboardTargetPresent?: boolean;
+        dashboardPanelPresent?: boolean;
+        dashboardSelectorPresent?: boolean;
+        menuOwnedByCurrentInstance?: boolean | null;
+        menuTriggerHasLayout?: boolean;
         menuHasLayout?: boolean;
         menubarPresent?: boolean;
         serverErrorDocument: boolean;

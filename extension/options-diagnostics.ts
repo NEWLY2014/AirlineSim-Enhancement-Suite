@@ -15,7 +15,7 @@
 
     async function inspectTab(tab: chrome.tabs.Tab) {
         const url = new URL(tab.url!);
-        const page = url.pathname === '/app/enterprise/dashboard' ? 'dashboard'
+        const page = /^\/app\/enterprise\/dashboard(?:[;/]|$)/.test(url.pathname) ? 'dashboard'
             : /^\/(app|action|ui|distribution-system)(\/|$)/.exec(url.pathname)?.[1] || 'other';
         const [siteAccess, startup] = await Promise.all([
             check(() => chrome.permissions.contains({origins: [url.origin + '/*']})),

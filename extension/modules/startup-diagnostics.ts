@@ -21,6 +21,16 @@ namespace AESStartup {
         try { void chrome.runtime.sendMessage({type:'AES_STARTUP_EVENT', ...entry}).catch(() => {}); }
         catch { /* A disconnected document keeps its in-memory trace. */ }
     }
+    let dashboardPhase: AESModel.StartupStatus['dashboardPhase'] = 'not-started';
+    export function setDashboardPhase(phase: AESModel.DashboardPhase) {
+        if (!dashboard || dashboardPhase === phase) return;
+        dashboardPhase = phase;
+        trace('dashboard-' + phase);
+    }
+    let ownsMenu: ((menu: Element) => boolean) | undefined;
+    export function registerMenuProbe(probe: (menu: Element) => boolean) {
+        ownsMenu = probe;
+    }
     let lastMounted: boolean | undefined;
     export function menuState(mounted: boolean) {
         if (lastMounted === mounted) return;
@@ -156,8 +166,13 @@ namespace AESStartup {
                 preferenceReadStatus: typeof AESI18n !== 'undefined' ? AESI18n.preferenceReadStatus : undefined,
                 serverErrorDocument: typeof AESGamePage !== 'undefined' && AESGamePage.isErrorDocument(document),
                 menuMounted: !!menu,
-                ...(fromOptions && dashboard && {recent}),
-                ...(fromOptions && {menuHasLayout: !!menu?.getClientRects().length,
+                ...(fromOptions && dashboard && {recent, dashboardPhase,
+                    dashboardTargetPresent: !!document.getElementById('enterprise-dashboard'),
+                    dashboardPanelPresent: !!document.getElementById('aes-dashboard-root'),
+                    dashboardSelectorPresent: !!document.querySelector('#aes-dashboard-root #aes-select-dashboard-main')}),
+                ...(fromOptions && {menuOwnedByCurrentInstance: menu && ownsMenu ? ownsMenu(menu) : null,
+                    menuTriggerHasLayout: !!menu?.firstElementChild?.getClientRects().length,
+                    menuHasLayout: !!menu?.getClientRects().length,
                     menubarPresent: !!document.querySelector('[role="menubar"]')}),
                 failureCode: shown ? 'AES_STARTUP_' + shown.toUpperCase() : null
             } satisfies AESModel.StartupStatus);

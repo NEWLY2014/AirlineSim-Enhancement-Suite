@@ -150,7 +150,14 @@ test('only the extension popup and options page can request the current startup 
     const {recent, ...optionsStatus} = query({...popup, url:'chrome-extension://aes/options.html'}) as Record<string, unknown> & {recent:{stage:string; at:number}[]};
     assert.deepEqual(recent.map(entry => entry.stage), ['script-start']);
     assert.ok(Number.isFinite(recent[0].at));
-    assert.deepEqual(optionsStatus, {...initial, menuHasLayout:false, menubarPresent:false});
+    assert.deepEqual(optionsStatus, {...initial, dashboardPhase:'not-started', dashboardTargetPresent:false, dashboardPanelPresent:false, dashboardSelectorPresent:false, menuOwnedByCurrentInstance:null, menuTriggerHasLayout:false, menuHasLayout:false, menubarPresent:false});
+    assert.deepEqual(query(), initial);
+    w.AESStartup.setDashboardPhase('reading-settings');
+    w.AESStartup.setDashboardPhase('settings-failed');
+    w.AESStartup.setDashboardPhase('settings-failed');
+    const failedRead = query({...popup, url:'chrome-extension://aes/options.html'}) as {dashboardPhase:string; recent:{stage:string}[]};
+    assert.equal(failedRead.dashboardPhase, 'settings-failed');
+    assert.deepEqual(failedRead.recent.map(entry => entry.stage), ['script-start','dashboard-reading-settings','dashboard-settings-failed']);
     assert.deepEqual(query(), initial);
     const gamePage = readFileSync('build/extension/modules/game-page.js', 'utf8');
     w.AESGamePage = w.eval(gamePage + '\nAESGamePage');
@@ -163,6 +170,13 @@ test('only the extension popup and options page can request the current startup 
     const menu = w.document.createElement('div');
     menu.id = 'aes-menu';
     w.document.body.append(menu);
+    w.AESStartup.registerMenuProbe((candidate: Element) => candidate === menu);
+    const optionsSender = {...popup, url:'chrome-extension://aes/options.html'};
+    const optionsMenu = () => (query(optionsSender) as {menuOwnedByCurrentInstance:boolean}).menuOwnedByCurrentInstance;
+    assert.equal(optionsMenu(), true);
+    menu.replaceWith(menu.cloneNode(true));
+    assert.equal(optionsMenu(), false);
+
     w.AES = function() {};
     w.AESI18n = {preferenceReadStatus:'error'};
     Reflect.deleteProperty(w.chrome, 'storage');
