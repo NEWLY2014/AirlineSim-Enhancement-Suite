@@ -22,10 +22,11 @@ test('missing helpers render independently, deduplicate and retain dismissal',t=
 test('diagnostics omit query and fragment and copy only on click',async t=>{
  const w=page(t);let copied;
  Object.defineProperty(w.navigator,'clipboard',{value:{writeText:async (text: string)=>{copied=text;}}});
- w.AESStartup.report('dashboard',new w.Error('Failed https://paine.airlinesim.aero/app/test?token=secret#fragment'));
+ w.history.replaceState(null, '', '/app/enterprise/dashboard;jsessionid=pageSession?secret=hidden#private');
+ w.AESStartup.report('dashboard',new w.Error('Failed https://paine.airlinesim.aero/app/test;jsessionid=errorSession?token=secret#fragment'));
  assert.equal(copied,undefined);w.document.querySelectorAll<HTMLButtonElement>('button')[1].click();await Promise.resolve();
  const d=JSON.parse(copied!);assert.equal(d.page,'https://paine.airlinesim.aero/app/enterprise/dashboard');
- assert.ok(!copied!.includes('secret'));assert.ok(!copied!.includes('fragment'));assert.equal(d.sharedComponentsAvailable,false);
+ assert.doesNotMatch(copied!, /pageSession|errorSession|jsessionid/i);assert.ok(!copied!.includes('secret'));assert.ok(!copied!.includes('fragment'));assert.equal(d.sharedComponentsAvailable,false);
 });
 test('copy rejection offers a selectable readonly fallback',async t=>{
  const w=page(t,'zh-TW');w.AESStartup.check();

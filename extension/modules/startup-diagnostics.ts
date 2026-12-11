@@ -63,6 +63,10 @@ namespace AESStartup {
         // remove the API or leave an object that throws after an extension update.
         try { return !globalThis.chrome?.runtime?.getManifest(); } catch { return true; }
     }
+    function diagnosticPage(url: URL | Location) {
+        // Matrix parameters can contain a session identifier even without a query string.
+        return url.origin + url.pathname.replace(/;[^/]*/g, '');
+    }
     function sanitize(text:string) {
         // LevelDB errors can contain the OS account name and the full browser profile path.
         const backend = text.match(/\b(IO error|Corruption):/i);
@@ -72,7 +76,7 @@ namespace AESStartup {
             return [backend[1] + ':', file ? '[profile]/' + file : '[profile]', reason].filter(Boolean).join(' ');
         }
         return text.replace(/https?:\/\/[^\s"'<>]+/g,raw=>{
-            try{const url=new URL(raw);return url.origin+url.pathname;}catch{return '[URL]';}
+            try{const url=new URL(raw);return diagnosticPage(url);}catch{return '[URL]';}
         }).slice(0,1500);
     }
     export function classify(error:unknown):Kind | undefined {
@@ -96,7 +100,7 @@ namespace AESStartup {
         shown=kind;
         trace('failure-' + kind, module);
         waitingModule = kind === 'target' ? module : undefined;
-        const details=JSON.stringify({version,browser:navigator.userAgent,page:location.origin+location.pathname,
+        const details=JSON.stringify({version,browser:navigator.userAgent,page:diagnosticPage(location),
             module:sanitize(module),code:'AES_STARTUP_'+kind.toUpperCase(),
             error:sanitize(error instanceof Error?error.message:String(error)),
             sharedComponentsAvailable:available(),storageInterfaceAvailable:storageAvailable()},null,2);
