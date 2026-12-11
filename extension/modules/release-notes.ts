@@ -1,5 +1,26 @@
 const AES_RELEASE_NOTES_STORAGE_KEY = "aesReleaseNotesSeenVersion"
 const AES_RELEASE_NOTES: Record<string, AESModel.ReleaseNotes | undefined> = {
+    "0.9.6": {
+        "title": "Release Notes",
+        "releaseDate": "2026-12-11",
+        "summary": "AES now recovers Dashboard and navigation controls after the game redraws them.",
+        "sections": [
+            {
+                "title": "Fixed",
+                "items": [
+                    "The Dashboard restores its feature selector after a partial redraw and retries a failed or stalled settings read once.",
+                    "Opening the Dashboard preserves changes saved in another tab and uses the current airline if you switch enterprises while settings are loading.",
+                    "The AES menu remains reachable when the navigation bar clips its button. Redrawn menus recover their click and keyboard controls."
+                ]
+            },
+            {
+                "title": "Changed",
+                "items": [
+                    "Copy diagnostics in Options to see how far the Dashboard and toolbar popup started and whether the current menu controls belong to AES. Copied errors omit URL session parameters."
+                ]
+            }
+        ]
+    },
     "0.9.5": {
         "title": "Release Notes",
         "releaseDate": "2026-12-09",
