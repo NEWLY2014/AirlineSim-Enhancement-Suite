@@ -244,8 +244,15 @@ test('all-tab extraction fetches all three documents without changing page or en
     p.load('content_enterpriseOverview.js');
     await until(() => Array.from(p.w.document.querySelectorAll<HTMLButtonElement>('button')).some(b => b.textContent === 'save all tab data'));
     const button = Array.from(p.w.document.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent === 'save all tab data');
-    const settle: VMValue[]=[];const timeout=p.w.setTimeout;
-    p.w.setTimeout=(fn: (...args: VMValue[]) => VMValue,ms: number = 0,...args: VMValue[])=>ms===5000?(settle.push(()=>fn(...args)),100000+settle.length):timeout(fn,ms,...args);
+    const settle = new Map<number, () => void>();
+    const timeout = p.w.setTimeout, clear = p.w.clearTimeout;
+    let id = 100000;
+    p.w.setTimeout = (fn: (...args: VMValue[]) => VMValue, ms = 0, ...args: VMValue[]) => {
+        if (ms !== 5000) return timeout(fn, ms, ...args);
+        settle.set(++id, () => fn(...args));
+        return id;
+    };
+    p.w.clearTimeout = timer => { if (!settle.delete(Number(timer))) clear(timer); };
     const table=p.w.document.querySelector<HTMLElement>('.aes-competitor-summary');
     button!.click();
     await until(()=>p.saved[key]?.tab0?.['20260908'] && p.saved.paine99schedule);
@@ -253,7 +260,7 @@ test('all-tab extraction fetches all three documents without changing page or en
     assert.deepEqual(requests.map((r: { url: string|URL; })=>new URL(r.url).searchParams.get('tab')),['0','2','3']);
     await new Promise(resolve => setImmediate(resolve)); // Let queued navigation callbacks settle.
     assert.deepEqual(p.navigations, []);
-    await until(()=>settle.length===3);
+    await until(()=>settle.size===3);
     assert.equal(button!.parentElement!.querySelector<HTMLElement>('[role=status]'),null);
     assert.equal(p.w.document.querySelector<HTMLElement>('.aes-competitor-summary'),table);
     settle.forEach(fn=>fn());

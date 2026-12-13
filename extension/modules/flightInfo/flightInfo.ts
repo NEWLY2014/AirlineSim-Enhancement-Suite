@@ -14,7 +14,7 @@ class FlightInfo {
             const href = location.href;
             const current = () => AES.isContextActive() && location.href === href && this.#isPrivateFlight() && !!this.#isCorrectTabOpen();
             const key = AES.getServerName() + 'flightInfo' + this.#getFlightId();
-            const before = (await chrome.storage.local.get(key))[key];
+            const before = (await AES.readPageData([key]))[key];
             if (!current()) return;
             this.#data = this.#collectFlightData();
             await this.#saveData(before, current);

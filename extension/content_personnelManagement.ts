@@ -16,28 +16,24 @@ interface SalaryChange {
 // An interrupted batch can leave the displayed salary out of date.
 const submittedSalaryForms = new WeakSet<HTMLFormElement>();
 AES.runContentScript("content_personnelManagement", function() {
-    AES.waitForElement(() => getPersonnelManagementHeading().length && AES.hasCurrentAirlineContext(true), function() {
+    AES.waitForElement(() => getPersonnelManagementHeading().length && AES.hasCurrentAirlineContext(true), async function() {
         current = AESRead.context();
-        chrome.storage.local.get(['settings'], function(result) {
-            if (!current()) return;
-            if (chrome.runtime.lastError) {
-                AES.reportContentScriptError('content_personnelManagement', new Error(chrome.runtime.lastError.message));
-                return;
-            }
-            server = AES.getServerName();
-            airline = AES.getCurrentAirline();
-            settings = AES.isRecord(result.settings) ? result.settings : {};
-            if (isPersonnelSettings(settings.personnelManagement) && !settings.personnelManagement.auto) {
-                AES.tryRun('content_personnelManagement', displayPersonnelManagement);
-                return;
-            }
-            AES.updateSettings(function(currentSettings) {
-                ensurePersonnelManagementSettings(currentSettings).auto = 0;
-            }, function(updatedSettings) {
-                settings = updatedSettings;
-                displayPersonnelManagement();
-            });
+        const result = await AES.readPageData(['settings']);
+        if (!current()) return;
+        server = AES.getServerName();
+        airline = AES.getCurrentAirline();
+        settings = AES.isRecord(result.settings) ? result.settings : {};
+        if (isPersonnelSettings(settings.personnelManagement) && !settings.personnelManagement.auto) {
+            AES.tryRun('content_personnelManagement', displayPersonnelManagement);
+            return;
+        }
+        AES.updateSettings(function(currentSettings) {
+            ensurePersonnelManagementSettings(currentSettings).auto = 0;
+        }, function(updatedSettings) {
+            settings = updatedSettings;
+            displayPersonnelManagement();
         });
+
     }, {
         scriptName: "content_personnelManagement",
         errorMessage: "Personnel management insertion target h1 was not found"
@@ -106,17 +102,14 @@ function displayPersonnelManagement() {
 
     //Previous data
     let key = server + airline.id + "personnelManagement";
-    chrome.storage.local.get([key], function(result) {
-        if (chrome.runtime.lastError) {
-            AES.reportContentScriptError('content_personnelManagement', new Error(chrome.runtime.lastError.message));
-            return;
-        }
+    void AES.readPageData([key]).then(result => {
+        if (!current()) return;
         if (result[key]) {
             setPersonnelLastUpdateText(lastUpdate, result[key]);
         } else {
             lastUpdate.text(AESI18n.t('No previous update'));
         }
-    });
+    }).catch(error => AES.reportContentScriptError('content_personnelManagement', error));
 }
 
 function salaryUpdate(type: AESModel.PersonnelSettings["type"], value: number, options: AESModel.SalaryUpdateOptions) {
@@ -567,7 +560,7 @@ function finishSalaryUpdate(changes: SalaryChange[], options: AESModel.SalaryUpd
         } else {
             salaryStatus(AESI18n.t('All salaries are already at the target level.'), 'good');
         }
-        const stored = await chrome.storage.local.get(key);
+        const stored = await AES.readPageData([key]);
         if (!current()) throw new Error(AESI18n.t('The page changed.'));
         const today = AES.getServerDate();
         const previous = AES.isRecord(stored[key]) ? stored[key] : {};

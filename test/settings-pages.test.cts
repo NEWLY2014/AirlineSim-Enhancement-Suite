@@ -563,3 +563,25 @@ test('an interrupted salary batch cannot resume on page load or follow an airlin
     assert.equal(requests, 0);
     assert.equal(p.saved.paine42personnelManagement, undefined);
 });
+
+test('settings ignores late reads after one timeout and rejects a malformed retry', async t => {
+    const p = browser(t, { html: header + '<div class="bootstrap container-fluid"><h1>Settings</h1></div>',
+        path: '/app/enterprise/settings', data: {settings: {custom:true}} });
+    const get = p.w.chrome.storage.local.get;
+    const timeout = p.w.setTimeout;
+    p.w.setTimeout = (fn, delay, ...args) => timeout(fn, delay === 5000 ? 10 : delay, ...args);
+    let late: (() => void) | undefined, attempts = 0;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (!callback || !Array.isArray(keys) || !keys.includes('settings')) return get(keys, callback);
+        if (++attempts === 1) late = () => callback({settings:{}});
+        else callback(undefined);
+    };
+    p.load('content_settings.js');
+    await until(() => p.errors.length);
+    late!();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(attempts, 2);
+    assert.equal(p.errors.length, 1);
+    assert.equal(p.w.document.getElementById('aes-settings-root'), null);
+    assert.deepEqual(p.saved.settings, {custom:true});
+});

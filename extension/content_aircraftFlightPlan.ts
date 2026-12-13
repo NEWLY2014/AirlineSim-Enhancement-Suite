@@ -276,15 +276,11 @@ function afp_watchFlightPlanHubData() {
     });
 }
 
-function afp_storageGet(keys: string[]) {
-    return new Promise<Record<string, unknown>>(function(resolve, reject) {
-        afp_assertContextActive();
-        chrome.storage.local.get(keys, function(result) {
-            if (chrome.runtime.lastError) return reject(new Error(chrome.runtime.lastError.message));
-            if (!AES.isContextActive()) return reject(new FlightPlanCancelled(AESI18n.t('The page changed.')));
-            resolve(result || {});
-        });
-    });
+async function afp_storageGet(keys: string[]) {
+    afp_assertContextActive();
+    const result = await AES.readPageData(keys);
+    afp_assertContextActive();
+    return result;
 }
 
 async function afp_storageSet(values: Record<string, unknown>) {

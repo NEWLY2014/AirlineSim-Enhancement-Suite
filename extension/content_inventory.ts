@@ -149,7 +149,7 @@ function cleanupInventoryDisplay() {
  * @returns {object} data.settings
  */
 async function getSettings() {
-    const data = await chrome.storage.local.get(['settings'])
+    const data = await AES.readPageData(['settings'])
     return AESInventoryData.readInventorySettings(data.settings)
 }
 
@@ -161,7 +161,7 @@ async function displayInventory(revision: number) {
     let storageKey = getPricingInventoryKey();
 
     //Check if any snapshots saved
-    const storageData = await chrome.storage.local.get(storageKey.key)
+    const storageData = await AES.readPageData([storageKey.key])
     if (!isInventoryCurrent(revision)) return;
     const raw: unknown = storageData[storageKey.key];
     inventoryStoredRecord = AES.cloneData(raw);

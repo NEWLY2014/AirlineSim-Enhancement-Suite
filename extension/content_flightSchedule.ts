@@ -14,18 +14,11 @@ AES.runContentScript("content_flightSchedule", function() {
     AES.waitForElement(function() {
         const target = document.querySelector('.flight-schedule') || AESRead.emptyScheduleNotice(document);
         return target && AES.hasServerTime();
-    }, function() {
+    }, async function() {
         server = AES.getServerName();
         airline = AES.getAirline();
         date = AES.getServerDate();
-        chrome.storage.local.get(['settings'], function(result) {
-            if (!AES.isContextActive()) return;
-            if (chrome.runtime.lastError) {
-                AES.reportContentScriptError("content_flightSchedule", new Error(chrome.runtime.lastError.message));
-                return;
-            }
-            AES.tryRun("content_flightSchedule", () => initializeFlightSchedule(result));
-        });
+        initializeFlightSchedule(await AES.readPageData(['settings']));
     }, {
         scriptName: "content_flightSchedule",
         errorMessage: "Flight schedule insertion target .flight-schedule was not found"
@@ -69,21 +62,16 @@ function initializeFlightSchedule(result: Record<string, unknown>) {
     }
 }
 
-function checkCompetitorAutomation(btn: JQuery) {
+async function checkCompetitorAutomation(btn: JQuery) {
     if (!btn[0].isConnected) return;
     const ownerAirline = AES.getCurrentAirline();
     const key = AES.getCompetitorMonitoringKey(server, ownerAirline.id, airline.id);
     const legacyKey = AES.getCompetitorMonitoringKey(server, null, airline.id);
-    chrome.storage.local.get([key, legacyKey], function(compMonitoringData) {
-        if (!AES.isContextActive() || !btn[0].isConnected) return;
-        if (chrome.runtime.lastError) {
-            AES.reportContentScriptError("content_flightSchedule", new Error(chrome.runtime.lastError.message));
-            return;
-        }
-        storedCompetitor = AES.cloneData(compMonitoringData[key]);
-        compData = AES.getCompetitorPageData(compMonitoringData[key] || compMonitoringData[legacyKey], server, ownerAirline, airline);
-        if (AES.isEnabledSetting(compData.autoExtract)) btn.click();
-    });
+    const compMonitoringData = await AES.readPageData([key, legacyKey]);
+    if (!btn[0].isConnected) return;
+    storedCompetitor = AES.cloneData(compMonitoringData[key]);
+    compData = AES.getCompetitorPageData(compMonitoringData[key] || compMonitoringData[legacyKey], server, ownerAirline, airline);
+    if (AES.isEnabledSetting(compData.autoExtract)) btn.click();
 }
 
 async function extractSchedule() {
@@ -133,7 +121,7 @@ async function extractSchedule() {
         const automatedCompetitorSave = AES.isEnabledSetting(competitor?.autoExtract);
         if (competitor && AES.isEnabledSetting(competitor.autoExtract)) {
             // The overview can migrate this same legacy record while the schedule is being parsed.
-            const baseline = storedCompetitor ?? (await chrome.storage.local.get(competitor.key))[competitor.key];
+            const baseline = storedCompetitor ?? (await AES.readPageData([competitor.key]))[competitor.key];
             if (!AES.isContextActive()) return;
             const current = AES.isRecord(baseline) ? baseline : competitor;
             await AES.patchRecord(competitor.key, baseline, {...current, autoExtract:0});

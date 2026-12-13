@@ -8,15 +8,10 @@ let pricingClipboard: {cabin: string; mode: 'steps' | 'curve'; minPrice: number;
     steps?: AESModel.PricingStep[]; points?: AESModel.PricingPoint[]} | undefined;
 let pricingModeDraft:'steps' | 'curve' | undefined;
 const pricingDrafts:Partial<Record<AESModel.Cabin,AESModel.PricingRecommendation>>={};
-AES.runContentScript("content_settings", function() {
-    chrome.storage.local.get(['settings'], function(result) {
-        if (chrome.runtime.lastError) {
-            AES.reportContentScriptError('content_settings', new Error(chrome.runtime.lastError.message));
-            return;
-        }
-        settings = AES.isRecord(result.settings) ? result.settings : {};
-        waitForSettingsPage();
-    });
+AES.runContentScript("content_settings", async function() {
+    const result = await AES.readPageData(['settings']);
+    settings = AES.isRecord(result.settings) ? result.settings : {};
+    waitForSettingsPage();
 }, { waitForAirlineName: false });
 
 function waitForSettingsPage() {

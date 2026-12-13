@@ -12,7 +12,7 @@ let summaryFeedback: ReturnType<typeof AESRead.feedback>[] = [];
 let summaryRevision = 0;
 async function refreshCompetitorSummary(success = false) {
     const revision = ++summaryRevision, feedback = summaryFeedback, context = AESRead.context();
-    const stored = await chrome.storage.local.get([compData.key,server+airline.id+'schedule']);
+    const stored = await AES.readPageData([compData.key,server+airline.id+'schedule']);
     const current = () => context() && revision === summaryRevision && feedback === summaryFeedback;
     if(!current()) return;
     if(AES.isRecord(stored[compData.key])) {Object.assign(compData,stored[compData.key]);compBaseline=AES.cloneData(compData);}
@@ -35,22 +35,17 @@ AES.runContentScript("content_enterpriseOverview", function() {
     });
 });
 
-function initializeEnterpriseOverview() {
+async function initializeEnterpriseOverview() {
     server = AES.getServerName();
     airline = AES.getAirline();
     ownerAirline = AES.getCurrentAirline();
     activeTab = ($(".nav-tabs .active").attr('class') || '').split(" ")[0];
     let key = AES.getCompetitorMonitoringKey(server, ownerAirline.id, airline.id);
     let legacyKey = AES.getCompetitorMonitoringKey(server, null, airline.id);
-    chrome.storage.local.get([key, legacyKey], function(compMonitoringData) {
-        AES.tryRun("content_enterpriseOverview", function() {
-            if (!AES.isContextActive()) return;
-            if (chrome.runtime.lastError) throw new Error(chrome.runtime.lastError.message);
-            compData = AES.getCompetitorPageData(compMonitoringData[key] || compMonitoringData[legacyKey], server, ownerAirline, airline);
-            compBaseline = AES.cloneData(compMonitoringData[key]);
-            displayMain();
-        });
-    });
+    const compMonitoringData = await AES.readPageData([key, legacyKey]);
+    compData = AES.getCompetitorPageData(compMonitoringData[key] || compMonitoringData[legacyKey], server, ownerAirline, airline);
+    compBaseline = AES.cloneData(compMonitoringData[key]);
+    displayMain();
 }
 
 function displayMain() {
@@ -118,11 +113,7 @@ function updateCompetitorMonitoringIndex(tracking: boolean) {
     }
 
     let indexKey = AES.getCompetitorMonitoringIndexKey(server, ownerAirline.id);
-    chrome.storage.local.get({ [indexKey]: [] }, function(result) {
-        if (chrome.runtime.lastError) {
-            AES.reportContentScriptError("content_enterpriseOverview", new Error(chrome.runtime.lastError.message));
-            return;
-        }
+    void AES.readPageData([indexKey]).then(result => {
         let index: string[] = Array.isArray(result[indexKey]) ? result[indexKey].map(String) : [];
         let competitorId = String(airline.id);
         index = index.filter(function(id, position) {
@@ -139,8 +130,8 @@ function updateCompetitorMonitoringIndex(tracking: boolean) {
             });
         }
 
-        void AES.patchRecord(indexKey,result[indexKey],index).catch(error => AES.reportContentScriptError("content_enterpriseOverview",error));
-    });
+        return AES.patchRecord(indexKey,result[indexKey],index);
+    }).catch(error => AES.reportContentScriptError("content_enterpriseOverview",error));
 }
 
 function displayAutomation(actionBar: JQuery) {
@@ -345,7 +336,7 @@ function displayScheduleRow() {
         const id = AES.isRecord(overview) ? overview.id : undefined;
         if (typeof id !== "string" && typeof id !== "number") return span.addClass('bad').text(AESI18n.t('No Schedule data found.'));
         let scheduleKey = server + id + 'schedule';
-        chrome.storage.local.get([scheduleKey], function(result) {
+        void AES.readPageData([scheduleKey]).then(result => {
             let scheduleData = result[scheduleKey];
             if (AES.isRecord(scheduleData) && AES.isRecord(scheduleData.date)) {
                 const scheduleDates = getCompetitorHistoryDates(scheduleData.date);
@@ -364,7 +355,7 @@ function displayScheduleRow() {
                 //no schedule
                 span.addClass('bad').text(AESI18n.t('No Schedule data found.'));
             }
-        });
+        }).catch(error => AES.reportContentScriptError("content_enterpriseOverview", error));
     } else {
         span.addClass('bad').text(AESI18n.t('Extract overview to see schedule data'));
     }

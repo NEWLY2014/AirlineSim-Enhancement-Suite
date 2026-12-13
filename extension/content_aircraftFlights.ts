@@ -392,7 +392,7 @@ function getFlightInfoUrl(flight: AESModel.AircraftFlight) {
 async function collectFlightInfoPage(url: string, id: number, current: () => boolean): Promise<AESModel.TabOpenResult> {
     try {
         const key = aircraftFlightData.server+'flightInfo'+id;
-        const baseline = (await chrome.storage.local.get(key))[key];
+        const baseline = (await AES.readPageData([key]))[key];
         const doc = await AESRead.fetchDocument(url,current);
         const data = AESRead.flight(doc,id);
         if (!current()) throw new Error(AESI18n.t("The page changed."));

@@ -581,18 +581,19 @@ class AES {
     }
 
     /** Retry a failed read once on the same page. Never treat a failure as an empty record. */
-    static async readPageData(keys: string[], timeoutMs?: number) {
+    static async readPageData(keys: string[], timeoutMs = 5000) {
         const href = location.href;
         for (let attempt = 0; ; attempt++) {
             if (!AES.isContextActive() || location.href !== href) throw new Error(AESI18n.t('The page changed.'));
             let timer: number | undefined;
             try {
                 return await new Promise<Record<string, unknown>>((resolve, reject) => {
-                    if (timeoutMs) timer = window.setTimeout(() => reject(new Error(AESI18n.t('Unable to read settings.'))), timeoutMs);
+                    timer = window.setTimeout(() => reject(new Error(AESI18n.t('Unable to read settings.'))), timeoutMs);
                     chrome.storage.local.get(keys, result => {
                         const error = chrome.runtime.lastError;
                         if (error) reject(new Error(error.message));
                         else if (!AES.isContextActive() || location.href !== href) reject(new Error(AESI18n.t('The page changed.')));
+                        else if (!AES.isRecord(result)) reject(new Error(AESI18n.t('Unable to read settings.')));
                         else resolve(result);
                     });
                 });

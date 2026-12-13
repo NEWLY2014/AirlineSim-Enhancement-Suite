@@ -2264,7 +2264,7 @@ function displayCompetitorMonitoringAirlinesTableOptions(table?: JQuery, compAir
         changesBtn.prop('disabled',true);
         try {
             const key=server+rows[0].airlineId+'schedule';
-            const data=await chrome.storage.local.get(key);
+            const data=await AES.readPageData([key]);
             if (current() && revision===dashboardRevision) AESScheduleDiff.open(data[key],String(rows[0].airlineName || rows[0].airlineId),changesBtn[0]);
         } catch(error) {if(current()) feedback.show('Unable to load schedule changes.','bad',String(error));}
         finally {if(current()) changesBtn.prop('disabled',getSelectedCompetitorRows(table).length!==1);}
@@ -2297,7 +2297,7 @@ function displayCompetitorMonitoringAirlinesTableOptions(table?: JQuery, compAir
         }
         async function refreshRow(row: AESModel.DashboardRow) {
             const id=String(row.airlineId), key=String(row.competitorMonitoringKey), scheduleKey=server+id+'schedule';
-            const stored=await chrome.storage.local.get([key,scheduleKey]);
+            const stored=await AES.readPageData([key,scheduleKey]);
             if(!current()) return;
             const competitor=readDashboardCompetitor(stored[key]);
             if(!competitor) throw new Error(AESI18n.t("Saved data could not be refreshed. Retry collection."));
