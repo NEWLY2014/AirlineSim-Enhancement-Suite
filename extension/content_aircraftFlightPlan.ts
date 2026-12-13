@@ -232,6 +232,7 @@ async function afp_saveFlightPlanHubData() {
     }
 
     for (const [key, value] of Object.entries(updates)) {
+        afp_assertContextActive();
         if (key === afp_getHubKey()) await afp_storageSet({[key]:value});
         else await AES.patchRecord(key, stored[key], value);
     }
