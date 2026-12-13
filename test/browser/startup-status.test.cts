@@ -107,6 +107,18 @@ test('the toolbar reports the active game tab independently of the header, inclu
     const documents = (mounted.history as HistoryEntry[]).filter(entry => entry.tab === tabId && entry.event === 'dashboard-mounted');
     expect(new Set(documents.map(entry => entry.document)).size).toBe(6);
 
+    const settingsUrl = 'https://paine.airlinesim.aero/app/enterprise/settings';
+    await context.route(settingsUrl, route => route.fulfill({
+        contentType:'text/html', body:'<div class="bootstrap container-fluid"><h1>Settings</h1></div>'
+    }));
+    await game.goto(settingsUrl);
+    await expect(game.locator('#aes-settings-root')).toHaveCount(1);
+    const settings = await optionsReport();
+    expect(settings.accessibleGameTabs[0].startup).toMatchObject({
+        features:{content_settings:{stage:'target-ready', lastRead:'ok', retries:0, timeouts:0}}
+    });
+    await game.goto(url);
+
     html = '<title>AirlineSim — Unexpected Error</title><h1>Unexpected Error</h1>';
     await game.reload();
     popup = await openPopup();

@@ -18,6 +18,8 @@ Users can remove stored AES data from the extension options page.
 
 AES keeps a separate, local IndexedDB startup history of the latest 256 activity events and 64 lifecycle, permission-change or failure events. Entries may include times, extension build, Dashboard world hostname, browser tab and document identifiers, and startup stage or failing AES module. The history survives browser restarts and is separate from gameplay backups. Selecting **Copy diagnostics** includes it in a local report. The player decides whether to share that report. Uninstalling AES removes the history.
 
+When copying diagnostics, AES also checks open game pages for expected features, startup stages, the latest local read status and counts of retries and timeouts. These per-page counters stay in memory until the document is discarded. They include no storage keys or gameplay values.
+
 ## Backup and Restore
 
 If a user chooses to create a backup, AES exports selected local extension data into a file controlled by the user. If a user restores a backup, AES imports the selected file back into local extension storage.

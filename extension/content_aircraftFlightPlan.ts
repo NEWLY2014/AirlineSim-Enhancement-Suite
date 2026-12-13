@@ -82,7 +82,7 @@ async function aircraftFlightPlanInit() {
 
     let result: Record<string, unknown>;
     try {
-        result = await AES.readPageData([afp_getTemplateKey(), afp_getJobKey(), afp_getOffsetDaysKey()]);
+        result = await AES.readPageData('content_aircraftFlightPlan', [afp_getTemplateKey(), afp_getJobKey(), afp_getOffsetDaysKey()]);
     } catch (error) {
         if (!AES.isContextActive()) return;
         if (typeof AESStartup !== 'undefined') AESStartup.report('content_aircraftFlightPlan', error, 'storage');
@@ -279,7 +279,7 @@ function afp_watchFlightPlanHubData() {
 
 async function afp_storageGet(keys: string[]) {
     afp_assertContextActive();
-    const result = await AES.readPageData(keys);
+    const result = await AES.readPageData('content_aircraftFlightPlan', keys);
     afp_assertContextActive();
     return result;
 }

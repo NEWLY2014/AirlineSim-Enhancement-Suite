@@ -9,7 +9,7 @@ let pricingClipboard: {cabin: string; mode: 'steps' | 'curve'; minPrice: number;
 let pricingModeDraft:'steps' | 'curve' | undefined;
 const pricingDrafts:Partial<Record<AESModel.Cabin,AESModel.PricingRecommendation>>={};
 AES.runContentScript("content_settings", async function() {
-    const result = await AES.readPageData(['settings']);
+    const result = await AES.readPageData('content_settings', ['settings']);
     settings = AES.isRecord(result.settings) ? result.settings : {};
     waitForSettingsPage();
 }, { waitForAirlineName: false });

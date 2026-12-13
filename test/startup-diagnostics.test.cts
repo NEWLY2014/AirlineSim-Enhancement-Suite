@@ -150,7 +150,16 @@ test('only the extension popup and options page can request the current startup 
     const {recent, ...optionsStatus} = query({...popup, url:'chrome-extension://aes/options.html'}) as Record<string, unknown> & {recent:{stage:string; at:number}[]};
     assert.deepEqual(recent.map(entry => entry.stage), ['script-start']);
     assert.ok(Number.isFinite(recent[0].at));
-    assert.deepEqual(optionsStatus, {...initial, dashboardPhase:'not-started', dashboardTargetPresent:false, dashboardPanelPresent:false, dashboardSelectorPresent:false, menuOwnedByCurrentInstance:null, menuTriggerHasLayout:false, menuHasLayout:false, menubarPresent:false});
+    assert.deepEqual(optionsStatus, {...initial, features:{content_dashboard:{stage:'not-started', retries:0, timeouts:0}}, dashboardPhase:'not-started', dashboardTargetPresent:false, dashboardPanelPresent:false, dashboardSelectorPresent:false, menuOwnedByCurrentInstance:null, menuTriggerHasLayout:false, menuHasLayout:false, menubarPresent:false});
+    assert.deepEqual(query(), initial);
+    w.AESStartup.featureStage('content_dashboard', 'target-ready');
+    w.AESStartup.featureRead('content_dashboard', 'retrying', true);
+    w.AESStartup.featureRead('content_dashboard', 'ok');
+    w.AESStartup.featureStage('unknown-private-storage-key', 'failed');
+    const recovered = query({...popup, url:'chrome-extension://aes/options.html'}) as {features:unknown};
+    assert.deepEqual(recovered.features, {
+        content_dashboard:{stage:'target-ready', lastRead:'ok', retries:1, timeouts:1}
+    });
     assert.deepEqual(query(), initial);
     w.AESStartup.setDashboardPhase('reading-settings');
     w.AESStartup.setDashboardPhase('settings-failed');

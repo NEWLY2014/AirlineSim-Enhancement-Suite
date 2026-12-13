@@ -13,7 +13,7 @@ let summaryFeedback: ReturnType<typeof AESRead.feedback>[] = [];
 let summaryRevision = 0;
 async function refreshCompetitorSummary(success = false) {
     const revision = ++summaryRevision, feedback = summaryFeedback, context = pageCurrent;
-    const stored = await AES.readPageData([compData.key,server+airline.id+'schedule']);
+    const stored = await AES.readPageData('content_enterpriseOverview', [compData.key,server+airline.id+'schedule']);
     const current = () => context() && revision === summaryRevision && feedback === summaryFeedback;
     if(!current()) return;
     if(AES.isRecord(stored[compData.key])) {Object.assign(compData,stored[compData.key]);compBaseline=AES.cloneData(compData);}
@@ -44,7 +44,7 @@ async function initializeEnterpriseOverview() {
     activeTab = ($(".nav-tabs .active").attr('class') || '').split(" ")[0];
     let key = AES.getCompetitorMonitoringKey(server, ownerAirline.id, airline.id);
     let legacyKey = AES.getCompetitorMonitoringKey(server, null, airline.id);
-    const compMonitoringData = await AES.readPageData([key, legacyKey]);
+    const compMonitoringData = await AES.readPageData('content_enterpriseOverview', [key, legacyKey]);
     if (!pageCurrent()) return;
     compData = AES.getCompetitorPageData(compMonitoringData[key] || compMonitoringData[legacyKey], server, ownerAirline, airline);
     compBaseline = AES.cloneData(compMonitoringData[key]);
@@ -116,7 +116,7 @@ function updateCompetitorMonitoringIndex(tracking: boolean) {
     }
 
     let indexKey = AES.getCompetitorMonitoringIndexKey(server, ownerAirline.id);
-    void AES.readPageData([indexKey]).then(result => {
+    void AES.readPageData('content_enterpriseOverview', [indexKey]).then(result => {
         if (!pageCurrent()) return;
         let index: string[] = Array.isArray(result[indexKey]) ? result[indexKey].map(String) : [];
         let competitorId = String(airline.id);
@@ -340,7 +340,7 @@ function displayScheduleRow() {
         const id = AES.isRecord(overview) ? overview.id : undefined;
         if (typeof id !== "string" && typeof id !== "number") return span.addClass('bad').text(AESI18n.t('No Schedule data found.'));
         let scheduleKey = server + id + 'schedule';
-        void AES.readPageData([scheduleKey]).then(result => {
+        void AES.readPageData('content_enterpriseOverview', [scheduleKey]).then(result => {
             let scheduleData = result[scheduleKey];
             if (AES.isRecord(scheduleData) && AES.isRecord(scheduleData.date)) {
                 const scheduleDates = getCompetitorHistoryDates(scheduleData.date);

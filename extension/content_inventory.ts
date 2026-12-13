@@ -149,7 +149,7 @@ function cleanupInventoryDisplay() {
  * @returns {object} data.settings
  */
 async function getSettings() {
-    const data = await AES.readPageData(['settings'])
+    const data = await AES.readPageData('content_inventory', ['settings'])
     return AESInventoryData.readInventorySettings(data.settings)
 }
 
@@ -161,7 +161,7 @@ async function displayInventory(revision: number) {
     let storageKey = getPricingInventoryKey();
 
     //Check if any snapshots saved
-    const storageData = await AES.readPageData([storageKey.key])
+    const storageData = await AES.readPageData('content_inventory', [storageKey.key])
     if (!isInventoryCurrent(revision)) return;
     const raw: unknown = storageData[storageKey.key];
     inventoryStoredRecord = AES.cloneData(raw);

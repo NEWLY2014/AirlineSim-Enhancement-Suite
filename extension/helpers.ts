@@ -581,14 +581,19 @@ class AES {
     }
 
     /** Retry a failed read once on the same page. Never treat a failure as an empty record. */
-    static async readPageData(keys: string[], timeoutMs = 5000) {
+    static async readPageData(module: string, keys: string[]) {
         const href = location.href;
         for (let attempt = 0; ; attempt++) {
             if (!AES.isContextActive() || location.href !== href) throw new Error(AESI18n.t('The page changed.'));
             let timer: number | undefined;
+            let timedOut = false;
+            if (typeof AESStartup !== 'undefined') AESStartup.featureRead(module, 'reading');
             try {
-                return await new Promise<Record<string, unknown>>((resolve, reject) => {
-                    timer = window.setTimeout(() => reject(new Error(AESI18n.t('Unable to read settings.'))), timeoutMs);
+                const data = await new Promise<Record<string, unknown>>((resolve, reject) => {
+                    timer = window.setTimeout(() => {
+                        timedOut = true;
+                        reject(new Error(AESI18n.t('Unable to read settings.')));
+                    }, 5000);
                     chrome.storage.local.get(keys, result => {
                         const error = chrome.runtime.lastError;
                         if (error) reject(new Error(error.message));
@@ -597,8 +602,12 @@ class AES {
                         else resolve(result);
                     });
                 });
+                if (typeof AESStartup !== 'undefined') AESStartup.featureRead(module, 'ok');
+                return data;
             } catch (error) {
-                if (attempt || !AES.isContextActive() || location.href !== href) throw error;
+                if (!AES.isContextActive() || location.href !== href) throw error;
+                if (typeof AESStartup !== 'undefined') AESStartup.featureRead(module, attempt ? 'failed' : 'retrying', timedOut);
+                if (attempt) throw error;
             } finally {
                 window.clearTimeout(timer);
             }
@@ -755,6 +764,7 @@ class AES {
     static waitForElement(target: AESModel.WaitTarget, callback: (target: AESModel.WaitResult) => void | Promise<void>, options: AESModel.WaitOptions = {}) {
         options = options || {};
         const scriptName = options.scriptName || "content script";
+        if (typeof AESStartup !== 'undefined') AESStartup.featureStage(scriptName, 'waiting-target');
         const debounce = typeof options.debounce === "number" ? options.debounce : 100;
         const timeout = typeof options.timeout === "number" ? options.timeout : 15000;
         const root = options.root || document.documentElement || document.body;
@@ -1069,7 +1079,9 @@ class AES {
      * @param {object} options
      */
     static runContentScript(scriptName: string, initializer: AESModel.Initializer, options?: { ready?: boolean; waitForAirlineName?: boolean }) {
+        if (typeof AESStartup !== 'undefined') AESStartup.featureStage(scriptName, 'entered');
         const initialize = () => {
+            if (typeof AESStartup !== 'undefined') AESStartup.featureStage(scriptName, 'initializing');
             try {
                 const result = initializer();
                 if (result && typeof result.catch === 'function') return result.catch(error => {
@@ -1140,6 +1152,7 @@ class AES {
     static reportContentScriptError(scriptName: string, error: unknown) {
         const errorMessage = (error instanceof Error || AES.isRecord(error)) && error.message ? String(error.message) : String(error || "Unknown error");
         if (typeof AESStartup !== 'undefined') {
+            AESStartup.featureStage(scriptName, 'failed');
             const kind = AESStartup.classify(error);
             if (kind) { AESStartup.report(scriptName,error,kind); return; }
         }

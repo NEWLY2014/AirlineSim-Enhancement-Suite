@@ -12,6 +12,36 @@ namespace AESStartup {
     // Bundled separately so a parse failure in helpers cannot disable this UI.
 
     export const dashboard = /^\/app\/enterprise\/dashboard(?:[;/]|$)/.test(location.pathname);
+    // Only allow fixed feature names. Never copy page values, storage keys or errors here.
+    const path = location.pathname;
+    const enterprise = path.startsWith('/app/info/enterprises/');
+    const expected: Record<string, boolean> = {
+        content_dashboard: dashboard,
+        content_inventory: path.startsWith('/app/com/inventory/'),
+        content_enterpriseOverview: enterprise,
+        content_flightSchedule: enterprise && new URLSearchParams(location.search).get('tab') === '3',
+        content_settings: path.startsWith('/app/enterprise/settings'),
+        content_personnelManagement: path.startsWith('/action/enterprise/staffOverview'),
+        content_aircraftFlights: /^\/app\/fleets\/aircraft\/[^/]+\/1(?:[;/]|$)/.test(path),
+        content_aircraftFlightPlan: /^\/app\/fleets\/aircraft\/[^/]+\/0(?:[;/]|$)/.test(path),
+        content_fleetManagement: path.startsWith('/app/fleets') && !path.startsWith('/app/fleets/aircraft/'),
+        'module:flight-info': path.startsWith('/action/info/flight'),
+        'module:online-reservation-system': path.startsWith('/app/info/ors')
+    };
+    const features: Record<string, AESModel.FeatureStatus> = Object.create(null);
+    for (const name of Object.keys(expected)) {
+        if (expected[name]) features[name] = {stage:'not-started', retries:0, timeouts:0};
+    }
+    export function featureStage(name: string, stage: AESModel.FeatureStatus['stage']) {
+        if (features[name]) features[name].stage = stage;
+    }
+    export function featureRead(name: string, status: NonNullable<AESModel.FeatureStatus['lastRead']>, timeout = false) {
+        const feature = features[name];
+        if (!feature) return;
+        feature.lastRead = status;
+        if (status === 'retrying') feature.retries++;
+        if (timeout) feature.timeouts++;
+    }
     const recent: Array<{stage:string; at:number}> = [];
     function trace(stage: string, module?: string) {
         if (!dashboard) return;
@@ -48,6 +78,7 @@ namespace AESStartup {
     let banner: HTMLElement | undefined;
     let waitingModule: string | undefined;
     export function targetReady(module: string) {
+        featureStage(module, 'target-ready');
         if (waitingModule !== module) return;
         banner?.remove();
         waitingModule = undefined;
@@ -101,6 +132,7 @@ namespace AESStartup {
         if(/insertion target .*not found|Current airline header did not finish loading/i.test(text))return 'target';
     }
     export function report(module:string,error:unknown,kind:Kind='init') {
+        featureStage(module, 'failed');
         if(shown === 'updated')return;
         if (runtimeDisconnected()) kind = 'updated';
         if (shown) {
@@ -170,7 +202,7 @@ namespace AESStartup {
                     dashboardTargetPresent: !!document.getElementById('enterprise-dashboard'),
                     dashboardPanelPresent: !!document.getElementById('aes-dashboard-root'),
                     dashboardSelectorPresent: !!document.querySelector('#aes-dashboard-root #aes-select-dashboard-main')}),
-                ...(fromOptions && {menuOwnedByCurrentInstance: menu && ownsMenu ? ownsMenu(menu) : null,
+                ...(fromOptions && {features, menuOwnedByCurrentInstance: menu && ownsMenu ? ownsMenu(menu) : null,
                     menuTriggerHasLayout: !!menu?.firstElementChild?.getClientRects().length,
                     menuHasLayout: !!menu?.getClientRects().length,
                     menubarPresent: !!document.querySelector('[role="menubar"]')}),

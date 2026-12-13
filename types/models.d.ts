@@ -56,7 +56,14 @@ declare namespace AESModel {
     type WaitTarget = string | string[] | (() => WaitResult);
     type Initializer = () => void | Promise<void>;
     type DashboardPhase = 'waiting-context' | 'reading-settings' | 'settings-failed' | 'mounted';
+    interface FeatureStatus {
+        stage: 'not-started' | 'entered' | 'initializing' | 'waiting-target' | 'target-ready' | 'failed';
+        lastRead?: 'reading' | 'retrying' | 'ok' | 'failed';
+        retries: number;
+        timeouts: number;
+    }
     interface StartupStatus {
+        features?: Record<string, FeatureStatus>;
         version: string;
         readyState: DocumentReadyState;
         sharedComponentsAvailable: boolean;

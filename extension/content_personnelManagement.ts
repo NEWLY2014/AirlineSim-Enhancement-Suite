@@ -18,7 +18,7 @@ const submittedSalaryForms = new WeakSet<HTMLFormElement>();
 AES.runContentScript("content_personnelManagement", function() {
     AES.waitForElement(() => getPersonnelManagementHeading().length && AES.hasCurrentAirlineContext(true), async function() {
         current = AESRead.context();
-        const result = await AES.readPageData(['settings']);
+        const result = await AES.readPageData('content_personnelManagement', ['settings']);
         if (!current()) return;
         server = AES.getServerName();
         airline = AES.getCurrentAirline();
@@ -102,7 +102,7 @@ function displayPersonnelManagement() {
 
     //Previous data
     let key = server + airline.id + "personnelManagement";
-    void AES.readPageData([key]).then(result => {
+    void AES.readPageData('content_personnelManagement', [key]).then(result => {
         if (!current()) return;
         if (result[key]) {
             setPersonnelLastUpdateText(lastUpdate, result[key]);
@@ -560,7 +560,7 @@ function finishSalaryUpdate(changes: SalaryChange[], options: AESModel.SalaryUpd
         } else {
             salaryStatus(AESI18n.t('All salaries are already at the target level.'), 'good');
         }
-        const stored = await AES.readPageData([key]);
+        const stored = await AES.readPageData('content_personnelManagement', [key]);
         if (!current()) throw new Error(AESI18n.t('The page changed.'));
         const today = AES.getServerDate();
         const previous = AES.isRecord(stored[key]) ? stored[key] : {};

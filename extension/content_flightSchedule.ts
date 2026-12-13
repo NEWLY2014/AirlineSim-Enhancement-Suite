@@ -25,7 +25,7 @@ AES.runContentScript("content_flightSchedule", function() {
         airline = AES.getAirline();
         date = AES.getServerDate();
         ownerId = AES.getCurrentAirline().id || undefined;
-        const result = await AES.readPageData(['settings']);
+        const result = await AES.readPageData('content_flightSchedule', ['settings']);
         if (pageCurrent()) initializeFlightSchedule(result);
     }, {
         scriptName: "content_flightSchedule",
@@ -77,7 +77,7 @@ async function checkCompetitorAutomation(btn: JQuery) {
     ownerId = ownerAirline.id || undefined;
     const key = AES.getCompetitorMonitoringKey(server, ownerAirline.id, airline.id);
     const legacyKey = AES.getCompetitorMonitoringKey(server, null, airline.id);
-    const compMonitoringData = await AES.readPageData([key, legacyKey]);
+    const compMonitoringData = await AES.readPageData('content_flightSchedule', [key, legacyKey]);
     if (!pageCurrent() || !btn[0].isConnected) return;
     storedCompetitor = AES.cloneData(compMonitoringData[key]);
     compData = AES.getCompetitorPageData(compMonitoringData[key] || compMonitoringData[legacyKey], server, ownerAirline, airline);
@@ -131,7 +131,7 @@ async function extractSchedule() {
         const automatedCompetitorSave = AES.isEnabledSetting(competitor?.autoExtract);
         if (competitor && AES.isEnabledSetting(competitor.autoExtract)) {
             // The overview can migrate this same legacy record while the schedule is being parsed.
-            const baseline = storedCompetitor ?? (await AES.readPageData([competitor.key]))[competitor.key];
+            const baseline = storedCompetitor ?? (await AES.readPageData('content_flightSchedule', [competitor.key]))[competitor.key];
             if (!pageCurrent()) return;
             const current = AES.isRecord(baseline) ? baseline : competitor;
             await AES.patchRecord(competitor.key, baseline, {...current, autoExtract:0});

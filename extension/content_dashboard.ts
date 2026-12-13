@@ -73,7 +73,7 @@ async function initializeDashboard() {
     if (typeof AESStartup !== 'undefined') AESStartup.setDashboardPhase('reading-settings');
     let result: Record<string, unknown>;
     try {
-        result = await AES.readPageData(['settings'], 5000);
+        result = await AES.readPageData('content_dashboard', ['settings']);
     } catch (error) {
         if (!AES.isContextActive()) return;
         if (location.href !== initialUrl) {
@@ -2264,7 +2264,7 @@ function displayCompetitorMonitoringAirlinesTableOptions(table?: JQuery, compAir
         changesBtn.prop('disabled',true);
         try {
             const key=server+rows[0].airlineId+'schedule';
-            const data=await AES.readPageData([key]);
+            const data=await AES.readPageData('content_dashboard', [key]);
             if (current() && revision===dashboardRevision) AESScheduleDiff.open(data[key],String(rows[0].airlineName || rows[0].airlineId),changesBtn[0]);
         } catch(error) {if(current()) feedback.show('Unable to load schedule changes.','bad',String(error));}
         finally {if(current()) changesBtn.prop('disabled',getSelectedCompetitorRows(table).length!==1);}
@@ -2297,7 +2297,7 @@ function displayCompetitorMonitoringAirlinesTableOptions(table?: JQuery, compAir
         }
         async function refreshRow(row: AESModel.DashboardRow) {
             const id=String(row.airlineId), key=String(row.competitorMonitoringKey), scheduleKey=server+id+'schedule';
-            const stored=await AES.readPageData([key,scheduleKey]);
+            const stored=await AES.readPageData('content_dashboard', [key,scheduleKey]);
             if(!current()) return;
             const competitor=readDashboardCompetitor(stored[key]);
             if(!competitor) throw new Error(AESI18n.t("Saved data could not be refreshed. Retry collection."));
