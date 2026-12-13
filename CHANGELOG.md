@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Stop queued price submissions, flight planning steps and pending fleet reads if the active airline changes.
+- Start the Dashboard alongside the shared startup check so it can load even when a separate Dashboard script fails to run.
+
 ## [0.9.6] - 2026-12-11
 
 AES now recovers Dashboard and navigation controls after the game redraws them.
