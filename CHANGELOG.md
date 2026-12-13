@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.7] - 2026-12-13
+
+AES can now recover a missing Dashboard without reloading the game.
+
+### Fixed
+
+- If the Dashboard fails to start while the AES menu is working, AES tries a backup copy once. Your open game page stays in place.
+- Changing airlines stops pending price, salary, planning and data updates. After an interrupted salary batch, check the current salaries before clicking Apply again.
+- AES retries a stalled page data read once and preserves saved data if the read fails.
+
+### Changed
+
+- Copy diagnostics in Options now includes Dashboard recovery history, feature startup stages and read retries. If a feature disappears, copy the report before reinstalling AES.
+
 ## [0.9.7-beta] - 2026-12-13
 
 AES can now recover a missing Dashboard without reloading the game.
@@ -676,7 +690,8 @@ for pointing it out).
 
 _First release._
 
-[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.7-beta...HEAD
+[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.7...HEAD
+[0.9.7]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.6...v0.9.7
 [0.9.7-beta]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.6...v0.9.7-beta
 [0.9.6]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.4...v0.9.5

@@ -1,6 +1,6 @@
 const AES_RELEASE_NOTES_STORAGE_KEY = "aesReleaseNotesSeenVersion"
 const AES_RELEASE_NOTES: Record<string, AESModel.ReleaseNotes | undefined> = {
-    "0.9.7-beta": {
+    "0.9.7": {
         "title": "Release Notes",
         "releaseDate": "2026-12-13",
         "summary": "AES can now recover a missing Dashboard without reloading the game.",
