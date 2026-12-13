@@ -7,8 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Load shared components and the relevant page features in one isolated-world registration per route.
+- Include live feature startup stages and storage read retries and timeouts in Copy diagnostics.
+
 ### Fixed
 
+- Require a new Apply click after an interrupted salary batch and stop queued submissions if the airline or form changes.
+- Retry stalled page data reads once without treating a missing response as an empty record.
+- Stop pending competitor, schedule, aircraft profit and hub updates when the original page or airline changes.
 - Stop queued price submissions, flight planning steps and pending fleet reads if the active airline changes.
 - Start the Dashboard alongside the shared startup check so it can load even when a separate Dashboard script fails to run.
 
