@@ -25,6 +25,10 @@ async function saveInventoryRecord(next: AESModel.InventoryRecord) {
     await AES.patchRecord(next.key, inventoryStoredRecord, next);
     inventoryStoredRecord = AES.cloneData(next);
 }
+const inventoryPath = location.pathname;
+function inventoryPageCurrent() {
+    return AES.isContextActive() && location.pathname === inventoryPath && AES.getCurrentAirline().id === airline.id;
+}
 let inventoryRevision = 0;
 let inventoryActionPending = false;
 let authorizedPriceSubmit = false;
@@ -53,6 +57,11 @@ AES.runContentScript("content_inventory", function() {
 
 async function rerenderInventoryModule(force: boolean) {
     if (!AES.isContextActive() || inventoryActionPending) return;
+    if (!inventoryPageCurrent()) {
+        cleanupInventoryDisplay();
+        AES.reportContentScriptError('content_inventory', new Error(AESI18n.t('The page changed.')));
+        return;
+    }
     if (!isInventoryPageReady()) {
         cleanupInventoryDisplay()
         inventoryRenderSignature = ""
@@ -119,7 +128,7 @@ function getInventorySignature() {
 }
 
 function isInventoryCurrent(revision: number) {
-    return AES.isContextActive() && inventoryRevision === revision && isInventoryPageReady() && getInventorySignature() === inventoryRenderSignature;
+    return inventoryPageCurrent() && inventoryRevision === revision && isInventoryPageReady() && getInventorySignature() === inventoryRenderSignature;
 }
 
 function isInventoryPageReady() {
@@ -1201,7 +1210,13 @@ function watchNativePriceSubmission() {
     const {form}=submission;
     watchedPriceForms.add(form);
     form.addEventListener('submit', event => {
-        if (authorizedPriceSubmit) return;
+        if (authorizedPriceSubmit || !AES.isContextActive()) return;
+        if (!inventoryPageCurrent()) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            AES.reportContentScriptError('content_inventory', new Error(AESI18n.t('The page changed.')));
+            return;
+        }
         event.preventDefault();
         event.stopImmediatePropagation();
         if (inventoryActionPending) return;

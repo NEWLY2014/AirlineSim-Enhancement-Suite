@@ -234,6 +234,28 @@ test('native price submit uses the same queue and ignores repeated clicks while 
     grant({ok:true,state:'running',expires:Date.now()+10000});await until(()=>p.submissions.length===1);
     assert.equal(p.saved[key],undefined);
 });
+test('switching airlines while a native price submission is queued cancels the request', async t => {
+    const p = inventory(t);
+    await load(p);
+    let grant!: (result: {ok:boolean; state:string; expires:number}) => void;
+    let settled = '';
+    p.w.chrome.runtime.sendMessage = (message, callback) => {
+        if (message.op === 'poll') grant = callback;
+        else {
+            if (message.op === 'cancel' || message.op === 'complete') settled = message.op;
+            callback({ok:true, state:'queued'});
+        }
+    };
+    click(p, '.pricing [name="submit-prices"]');
+    await until(() => grant);
+    const script = p.w.document.querySelector('script')!;
+    script.textContent = script.textContent!.replace('"fixedEnterpriseId":42', '"fixedEnterpriseId":77');
+    grant({ok:true,state:'running',expires:Date.now()+10000});
+    await until(() => settled === 'cancel' || settled === 'complete');
+    assert.equal(p.submissions.length, 0);
+    assert.equal(settled, 'cancel');
+});
+
 test('queue failure never falls back to immediate price submission',async t=>{
     const p=inventory(t);await load(p);
     p.w.chrome.runtime.sendMessage=(message,callback)=>callback({ok:false,error:'Queue unavailable'});
