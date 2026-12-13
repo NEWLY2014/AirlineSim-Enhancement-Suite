@@ -487,6 +487,22 @@ test('fleet refresh uses the replacement rows when the native table changes duri
     assert.equal(p.calls.filter(call => call.values?.[fleetKey]).length, 1);
 });
 
+test('a fleet read that crosses an airline change cannot write either airline’s fleet', async t => {
+    const p = fleet(t, aircraftRow(123, 'AA-123'));
+    const read = p.w.chrome.storage.local.get;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (Array.isArray(keys) && keys.includes(fleetKey)) {
+            const script = p.w.document.querySelector('script')!;
+            script.textContent = script.textContent!.replace('"fixedEnterpriseId":42', '"fixedEnterpriseId":77');
+        }
+        return read(keys, callback);
+    };
+    p.load('content_fleetManagement.js');
+    await until(() => p.w.document.querySelector('#aes-fleet-extract-status.bad'));
+    assert.equal(p.saved[fleetKey], undefined);
+    assert.equal(p.saved.paine77aircraftFleet, undefined);
+});
+
 test('a known airline ID opens the fleet before the navbar name appears and preserves its saved name', async t => {
     const airline = {id:'42', name:'AES_Airlines', displayName:'AES Airlines', code:'AA'};
     const p = fleet(t, aircraftRow(123, 'AA-123'), {[fleetKey]:{airline, fleet:[]}});
