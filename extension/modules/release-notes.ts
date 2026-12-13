@@ -1,5 +1,26 @@
 const AES_RELEASE_NOTES_STORAGE_KEY = "aesReleaseNotesSeenVersion"
 const AES_RELEASE_NOTES: Record<string, AESModel.ReleaseNotes | undefined> = {
+    "0.9.7-beta": {
+        "title": "Release Notes",
+        "releaseDate": "2026-12-13",
+        "summary": "AES can now recover a missing Dashboard without reloading the game.",
+        "sections": [
+            {
+                "title": "Fixed",
+                "items": [
+                    "If the Dashboard fails to start while the AES menu is working, AES tries a backup copy once. Your open game page stays in place.",
+                    "Changing airlines stops pending price, salary, planning and data updates. After an interrupted salary batch, check the current salaries before clicking Apply again.",
+                    "AES retries a stalled page data read once and preserves saved data if the read fails."
+                ]
+            },
+            {
+                "title": "Changed",
+                "items": [
+                    "Copy diagnostics in Options now includes Dashboard recovery history, feature startup stages and read retries. If a feature disappears, copy the report before reinstalling AES."
+                ]
+            }
+        ]
+    },
     "0.9.6": {
         "title": "Release Notes",
         "releaseDate": "2026-12-11",

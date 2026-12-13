@@ -7,19 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
+## [0.9.7-beta] - 2026-12-13
 
-- Load shared components and the relevant page features in one isolated-world registration per route.
-- Include live feature startup stages and storage read retries and timeouts in Copy diagnostics.
+AES can now recover a missing Dashboard without reloading the game.
 
 ### Fixed
 
-- Detect a missing Dashboard entry even when the menu responds. Try the packaged Dashboard fallback once and preserve the outcome in local diagnostics.
-- Require a new Apply click after an interrupted salary batch and stop queued submissions if the airline or form changes.
-- Retry stalled page data reads once without treating a missing response as an empty record.
-- Stop pending competitor, schedule, aircraft profit and hub updates when the original page or airline changes.
-- Stop queued price submissions, flight planning steps and pending fleet reads if the active airline changes.
-- Start the Dashboard alongside the shared startup check so it can load even when a separate Dashboard script fails to run.
+- If the Dashboard fails to start while the AES menu is working, AES tries a backup copy once. Your open game page stays in place.
+- Changing airlines stops pending price, salary, planning and data updates. After an interrupted salary batch, check the current salaries before clicking Apply again.
+- AES retries a stalled page data read once and preserves saved data if the read fails.
+
+### Changed
+
+- Copy diagnostics in Options now includes Dashboard recovery history, feature startup stages and read retries. If a feature disappears, copy the report before reinstalling AES.
 
 ## [0.9.6] - 2026-12-11
 
@@ -676,7 +676,8 @@ for pointing it out).
 
 _First release._
 
-[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.6...HEAD
+[Unreleased]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.7-beta...HEAD
+[0.9.7-beta]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.6...v0.9.7-beta
 [0.9.6]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.5...v0.9.6
 [0.9.5]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.4...v0.9.5
 [0.9.4]: https://github.com/NEWLY2014/AirlineSim-Enhancement-Suite/compare/v0.9.3...v0.9.4
