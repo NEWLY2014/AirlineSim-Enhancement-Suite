@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Detect a missing Dashboard entry even when the menu responds. Try the packaged Dashboard fallback once and preserve the outcome in local diagnostics.
 - Require a new Apply click after an interrupted salary batch and stop queued submissions if the airline or form changes.
 - Retry stalled page data reads once without treating a missing response as an empty record.
 - Stop pending competitor, schedule, aircraft profit and hub updates when the original page or airline changes.
