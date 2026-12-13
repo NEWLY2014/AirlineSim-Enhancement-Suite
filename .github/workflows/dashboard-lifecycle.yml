@@ -1,0 +1,31 @@
+name: Dashboard lifecycle checks
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'extension/content_dashboard.ts'
+      - 'extension/manifest.json'
+      - 'extension/modules/startup-*.ts'
+      - 'extension/modules/dashboard-recovery.ts'
+      - 'scripts/build-extension.cts'
+      - 'test/stress/**'
+      - 'test/browser/dashboard-recovery.test.cts'
+      - '.github/workflows/dashboard-lifecycle.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      AES_CYCLES: ${{ github.event_name == 'workflow_dispatch' && '50' || '3' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run build
+      - run: node --test --test-concurrency=1 test/browser/dashboard-recovery.test.cts test/browser/startup-status.test.cts test/stress/dashboard-lifecycle.test.cts
