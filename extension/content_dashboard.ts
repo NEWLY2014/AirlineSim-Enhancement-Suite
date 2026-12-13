@@ -37,7 +37,11 @@ function dashboardCallbackSucceeded(revision?: number) {
     }
     return AES.isContextActive() && (revision === undefined || revision === dashboardRevision);
 }
-if (typeof AESStartup !== 'undefined') AESStartup.setDashboardPhase('waiting-context');
+if (typeof AESStartup !== 'undefined') {
+    AESStartup.check();
+    if (!AESStartup.dashboard) return;
+    AESStartup.setDashboardPhase('waiting-context');
+}
 AES.runContentScript("content_dashboard", function() {
     if (!nativeDashboardStorage) {
         throw new Error(AESI18n.t("chrome.storage.local is unavailable"));

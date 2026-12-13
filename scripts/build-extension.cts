@@ -64,12 +64,28 @@ for (const [entry, modules] of Object.entries(pageModules)) {
     writeFileSync(join(output, entry), files.map(file => readFileSync(join(output, file), 'utf8')).join('\n;\n'));
 }
 
-// Start the Dashboard in the same script that confirms shared startup.
-// Keep its dependencies local and skip their initialization on other routes.
-const checkPath = join(output, 'modules/startup-check.js');
-const dashboardScript = readFileSync(join(output, 'content_dashboard.js'), 'utf8');
-writeFileSync(checkPath, readFileSync(checkPath, 'utf8') +
-    '\nif (AESStartup.dashboard) {\n(() => {\n' + dashboardScript + '\n})();\n}\n');
+// Emit one isolated-world registration per route. Keep the planner's MAIN-world
+// listener independent and load only the feature files used on the current page.
+const manifestPath = join(output, 'manifest.json');
+const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as chrome.runtime.ManifestV3;
+const [planner, shared, ...routes] = manifest.content_scripts!;
+const commonScripts = shared.js!.slice(0, -1);
+const checkFile = shared.js!.at(-1)!;
+if (planner.world !== 'MAIN' || checkFile !== 'modules/startup-check.js') {
+    throw new Error('Unexpected shared content script order');
+}
+const features = routes.map(route => {
+    const scripts = route.js!;
+    // A successful Dashboard startup check must also reach its entry point.
+    const prefix = scripts[0] === 'content_dashboard.js' ? commonScripts : shared.js!;
+    return {...route, css:shared.css, js:[...prefix, ...scripts]};
+});
+manifest.content_scripts = [
+    planner,
+    {...shared, exclude_matches:routes.flatMap(route => route.matches!)},
+    ...features
+];
+writeFileSync(manifestPath, JSON.stringify(manifest, null, 4) + '\n');
 
 // The startup fallback carries its own catalogs and does not depend on helpers.
 const startupPath = join(output, 'modules/startup-diagnostics.js');

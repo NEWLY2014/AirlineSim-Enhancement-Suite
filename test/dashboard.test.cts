@@ -15,10 +15,10 @@ function dashboard(t: TestContext,tab='general',data: FixtureData={}) {
 async function load(p: BrowserPage,selector='#aes-dashboard-root'){p.load('content_dashboard.js');await until(()=>p.w.document.querySelector<HTMLElement>(selector));}
 const button=(p: BrowserPage,text: string)=>[...p.w.document.querySelectorAll<HTMLButtonElement>('#aes-dashboard-root button')].find(b=>b.textContent===text);
 
-test('shared startup alone reaches the Dashboard when no page-specific registration runs', async t => {
+test('the Dashboard entry runs the shared check before mounting', async t => {
     const p = dashboard(t);
     p.load('modules/startup-diagnostics.js');
-    p.load('modules/startup-check.js');
+    p.load('content_dashboard.js');
     await until(() => p.w.document.getElementById('aes-select-dashboard-main'));
     assert.equal(p.w.document.querySelectorAll('#aes-dashboard-root').length, 1);
 });
@@ -26,7 +26,7 @@ test('shared startup alone reaches the Dashboard when no page-specific registrat
 test('shared startup ignores Dashboard-like markup on other pages', async t => {
     const p = browser(t, {html:header + '<div id="enterprise-dashboard"></div>', path:'/app/enterprise/settings'});
     p.load('modules/startup-diagnostics.js');
-    p.load('modules/startup-check.js');
+    p.load('content_dashboard.js');
     await new Promise(resolve => setTimeout(resolve, 30));
     assert.equal(p.w.document.getElementById('aes-dashboard-root'), null);
     assert.equal(p.calls.length, 0);

@@ -58,9 +58,13 @@
             ]
         },
         {
+            "js": ["content_dashboard.js"],
+            "matches": ["https://*.airlinesim.aero/app/enterprise/dashboard*"]
+        },
+        {
             "js": [
-                "content_inventory.js",
-                "modules/inventory/validation.js"
+                "modules/inventory/validation.js",
+                "content_inventory.js"
             ],
             "matches": [
                 "https://*.airlinesim.aero/app/com/inventory/*"
@@ -68,7 +72,8 @@
         },
         {
             "js": [
-                "content_flightSchedule.js"
+                "content_flightSchedule.js",
+                "content_enterpriseOverview.js"
             ],
             "matches": [
                 "https://*.airlinesim.aero/app/info/enterprises/*"
@@ -92,14 +97,6 @@
         },
         {
             "js": [
-                "content_enterpriseOverview.js"
-            ],
-            "matches": [
-                "https://*.airlinesim.aero/app/info/enterprises/*"
-            ]
-        },
-        {
-            "js": [
                 "modules/flightInfo/flightInfo.js"
             ],
             "matches": [
@@ -107,20 +104,8 @@
             ]
         },
         {
-            "js": [
-                "content_aircraftFlights.js"
-            ],
-            "matches": [
-                "https://*.airlinesim.aero/app/fleets/aircraft/*/1*"
-            ]
-        },
-        {
-            "js": [
-                "content_aircraftFlightPlan.js"
-            ],
-            "matches": [
-                "https://*.airlinesim.aero/app/fleets/aircraft/*/0*"
-            ]
+            "js": ["content_aircraftFlights.js", "content_aircraftFlightPlan.js"],
+            "matches": ["https://*.airlinesim.aero/app/fleets/aircraft/*"]
         },
         {
             "js": [

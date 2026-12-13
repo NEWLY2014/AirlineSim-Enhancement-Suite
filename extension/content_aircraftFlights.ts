@@ -1,5 +1,6 @@
 "use strict";
 (() => {
+if (!/^\/app\/fleets\/aircraft\/[^/]+\/1(?:[;/]|$)/.test(location.pathname)) return;
 //MAIN
 //Global vars
 const fleetBaselines = new WeakMap<object, unknown>();

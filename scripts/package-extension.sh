@@ -15,7 +15,6 @@ cd "$ROOT_DIR/build/extension"
 zip -r "$OUT_FILE" . \
     -x '*.DS_Store' \
     -x '.Rhistory' \
-    -x 'content_dashboard.js' \
     -x '*.log'
 
 echo "$OUT_FILE"

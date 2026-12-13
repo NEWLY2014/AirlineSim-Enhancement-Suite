@@ -1,5 +1,6 @@
 "use strict";
 (() => {
+if (!/^\/app\/fleets\/aircraft\/[^/]+\/0(?:[;/]|$)/.test(location.pathname)) return;
 const aircraftFlightPlanState: AESModel.FlightPlanState = {
     airline: { id: null, name: null, code: '', displayName: '' },
     aircraft: { id: '', registration: '', model: '' },
