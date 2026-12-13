@@ -69,21 +69,21 @@ namespace AESStartup {
             typeof $ !== 'function' || !storageAvailable()) {
             trace('dashboard-recovery-blocked');
             if (!storageAvailable()) report('storage', new Error('chrome.storage.local is unavailable'), 'storage');
-            else report('helpers', new Error('Dashboard dependencies unavailable'), 'shared');
+            else report('helpers', new Error(translate(messages.shared)), 'shared');
             return;
         }
         const start = fallback;
         fallback = undefined;
         if (!start) {
             trace('dashboard-recovery-unavailable');
-            report('content_dashboard', new Error('Dashboard entry unavailable'), 'init');
+            report('content_dashboard', new Error(translate(messages.init)), 'init');
             return;
         }
         recovering = true;
         trace('dashboard-recovery-start');
         try {
             start();
-            if (dashboardEntryNeeded()) throw new Error('Dashboard did not start');
+            if (dashboardEntryNeeded()) throw new Error(translate(messages.init));
         } catch (error) {
             recovering = false;
             trace('dashboard-recovery-failed');
