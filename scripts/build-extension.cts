@@ -64,6 +64,13 @@ for (const [entry, modules] of Object.entries(pageModules)) {
     writeFileSync(join(output, entry), files.map(file => readFileSync(join(output, file), 'utf8')).join('\n;\n'));
 }
 
+// Start the Dashboard in the same script that confirms shared startup.
+// Keep its dependencies local and skip their initialization on other routes.
+const checkPath = join(output, 'modules/startup-check.js');
+const dashboardScript = readFileSync(join(output, 'content_dashboard.js'), 'utf8');
+writeFileSync(checkPath, readFileSync(checkPath, 'utf8') +
+    '\nif (AESStartup.dashboard) {\n(() => {\n' + dashboardScript + '\n})();\n}\n');
+
 // The startup fallback carries its own catalogs and does not depend on helpers.
 const startupPath = join(output, 'modules/startup-diagnostics.js');
 const startupSource = readFileSync(startupPath, 'utf8');

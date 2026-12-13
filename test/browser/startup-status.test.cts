@@ -93,6 +93,20 @@ test('the toolbar reports the active game tab independently of the header, inclu
     expect(stages.indexOf('menu-mounted')).toBeGreaterThan(stages.indexOf('menu-missing'));
     expect(history.some(entry => entry.event === 'popup-script-start')).toBe(true);
     expect(history.some(entry => entry.tab === tabId && entry.event === 'probe-answered')).toBe(true);
+    // The reported session had six distinct Dashboard documents with shared startup only.
+    html = '<script>window.frontendSettings = {"fixedEnterpriseId":42,"server":{"time":"2026-12-12T16:00:00Z"}};</script>' +
+        '<div id="header"><div><button><span class="_name_test">Test Air</span></button><div role="menubar"></div></div></div>' +
+        '<main id="enterprise-dashboard"></main>';
+    for (let visit = 0; visit < 6; visit++) {
+        await game.reload();
+        await expect(game.locator('#aes-select-dashboard-main')).toBeVisible();
+        await expect(game.locator('#aes-dashboard-root')).toHaveCount(1);
+    }
+    const mounted = await optionsReport();
+    expect(mounted.accessibleGameTabs[0].startup).toMatchObject({dashboardPhase:'mounted', dashboardSelectorPresent:true});
+    const documents = (mounted.history as HistoryEntry[]).filter(entry => entry.tab === tabId && entry.event === 'dashboard-mounted');
+    expect(new Set(documents.map(entry => entry.document)).size).toBe(6);
+
     html = '<title>AirlineSim — Unexpected Error</title><h1>Unexpected Error</h1>';
     await game.reload();
     popup = await openPopup();

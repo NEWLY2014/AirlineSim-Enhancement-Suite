@@ -84,14 +84,6 @@
         },
         {
             "js": [
-                "content_dashboard.js"
-            ],
-            "matches": [
-                "https://*.airlinesim.aero/app/enterprise/dashboard*"
-            ]
-        },
-        {
-            "js": [
                 "content_personnelManagement.js"
             ],
             "matches": [

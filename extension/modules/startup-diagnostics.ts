@@ -11,7 +11,7 @@ namespace AESStartup {
     type Kind = keyof typeof messages;
     // Bundled separately so a parse failure in helpers cannot disable this UI.
 
-    const dashboard = /^\/app\/enterprise\/dashboard(?:[;/]|$)/.test(location.pathname);
+    export const dashboard = /^\/app\/enterprise\/dashboard(?:[;/]|$)/.test(location.pathname);
     const recent: Array<{stage:string; at:number}> = [];
     function trace(stage: string, module?: string) {
         if (!dashboard) return;
