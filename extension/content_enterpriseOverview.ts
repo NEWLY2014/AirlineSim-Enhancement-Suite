@@ -6,12 +6,13 @@ var server: string;
 var airline: AESModel.Airline;
 var ownerAirline: AESModel.Airline;
 var activeTab: string;
+let pageCurrent: () => boolean;
 let compBaseline: unknown;
 var compData: AESModel.CompetitorRecord;
 let summaryFeedback: ReturnType<typeof AESRead.feedback>[] = [];
 let summaryRevision = 0;
 async function refreshCompetitorSummary(success = false) {
-    const revision = ++summaryRevision, feedback = summaryFeedback, context = AESRead.context();
+    const revision = ++summaryRevision, feedback = summaryFeedback, context = pageCurrent;
     const stored = await AES.readPageData([compData.key,server+airline.id+'schedule']);
     const current = () => context() && revision === summaryRevision && feedback === summaryFeedback;
     if(!current()) return;
@@ -36,6 +37,7 @@ AES.runContentScript("content_enterpriseOverview", function() {
 });
 
 async function initializeEnterpriseOverview() {
+    pageCurrent = AESRead.context();
     server = AES.getServerName();
     airline = AES.getAirline();
     ownerAirline = AES.getCurrentAirline();
@@ -43,6 +45,7 @@ async function initializeEnterpriseOverview() {
     let key = AES.getCompetitorMonitoringKey(server, ownerAirline.id, airline.id);
     let legacyKey = AES.getCompetitorMonitoringKey(server, null, airline.id);
     const compMonitoringData = await AES.readPageData([key, legacyKey]);
+    if (!pageCurrent()) return;
     compData = AES.getCompetitorPageData(compMonitoringData[key] || compMonitoringData[legacyKey], server, ownerAirline, airline);
     compBaseline = AES.cloneData(compMonitoringData[key]);
     displayMain();
@@ -114,6 +117,7 @@ function updateCompetitorMonitoringIndex(tracking: boolean) {
 
     let indexKey = AES.getCompetitorMonitoringIndexKey(server, ownerAirline.id);
     void AES.readPageData([indexKey]).then(result => {
+        if (!pageCurrent()) return;
         let index: string[] = Array.isArray(result[indexKey]) ? result[indexKey].map(String) : [];
         let competitorId = String(airline.id);
         index = index.filter(function(id, position) {
@@ -138,8 +142,8 @@ function displayAutomation(actionBar: JQuery) {
     if (!AES.isEnabledSetting(compData.autoExtract)) { //
         let btn = $(AESI18n.html('<button type="button" class="btn btn-default">save all tab data</button>'));
         btn.on('click', async function() {
-            if (btn.prop('disabled')) return;
-            const context = AESRead.context(), feedback = summaryFeedback;
+            if (!pageCurrent() || btn.prop('disabled')) return;
+            const context = pageCurrent, feedback = summaryFeedback;
             const current = () => context() && feedback === summaryFeedback;
             const controls = $('#aes-panel-airline-competitive-monitoring').find('.as-action-bar button, input').toArray();
             const disabled = controls.map(element => $(element).prop('disabled'));
@@ -217,7 +221,7 @@ function displayTab0(actionBar: JQuery) {
             btnSave.remove();
             void refreshCompetitorSummary().catch(error=>AES.reportContentScriptError("content_enterpriseOverview",error));
             span.removeClass().addClass("good").text(AESI18n.t("Overview Tab data Saved!"));
-            if (AES.isEnabledSetting(compData.autoExtract)) void AES.queuePage('./' + airline.id + '?tab=2', 'navigate').catch(error => AES.reportContentScriptError('page_queue', error));
+            if (AES.isEnabledSetting(compData.autoExtract)) void AES.queuePage('./' + airline.id + '?tab=2', 'navigate', pageCurrent).catch(error => AES.reportContentScriptError('page_queue', error));
         }, function(error) {
             if (previous === undefined) delete compData.tab0[time.date];
             else compData.tab0[time.date] = previous;
@@ -266,7 +270,7 @@ function displayTab2(actionBar: JQuery) {
                 btnSave.remove();
                 void refreshCompetitorSummary().catch(error=>AES.reportContentScriptError("content_enterpriseOverview",error));
                 span.removeClass().addClass("good").text(AESI18n.t("Fact and figures Tab data Saved!"));
-                if (AES.isEnabledSetting(compData.autoExtract)) void AES.queuePage('./' + airline.id + '?tab=3', 'navigate').catch(error => AES.reportContentScriptError('page_queue', error));
+                if (AES.isEnabledSetting(compData.autoExtract)) void AES.queuePage('./' + airline.id + '?tab=3', 'navigate', pageCurrent).catch(error => AES.reportContentScriptError('page_queue', error));
             }, function(error) {
                 if (previous === undefined) delete compData.tab2[time.date];
                 else compData.tab2[time.date] = previous;
@@ -288,7 +292,7 @@ function displayTab2(actionBar: JQuery) {
         if (update) {
             btnSave.click();
         } else {
-            void AES.queuePage('./' + airline.id + '?tab=3', 'navigate').catch(error => AES.reportContentScriptError('page_queue', error));
+            void AES.queuePage('./' + airline.id + '?tab=3', 'navigate', pageCurrent).catch(error => AES.reportContentScriptError('page_queue', error));
         }
     }
 }
@@ -378,9 +382,10 @@ function getCompetitorHistoryDates(history: Record<string, unknown>): string[] {
 }
 
 function saveCompetitorRecord(onSuccess: () => void, onFailure: (error: Error) => void) {
+    if (!pageCurrent()) return onFailure(new Error(AESI18n.t('The page changed.')));
     void AES.patchRecord(compData.key, compBaseline, compData).then(value => {
         if (AES.isRecord(value)) {Object.assign(compData,value);compBaseline=AES.cloneData(compData);}
-        if (AES.isContextActive()) AES.tryRun('content_enterpriseOverview', onSuccess);
+        if (pageCurrent()) AES.tryRun('content_enterpriseOverview', onSuccess);
     }, onFailure);
 }
 

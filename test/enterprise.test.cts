@@ -387,3 +387,19 @@ test('changing schedule rows between extraction batches preserves the previous s
     assert.deepEqual(p.saved.paine99schedule,original);
     assert.equal(p.w.document.querySelector<HTMLButtonElement>('#aes-extractSchedule-btn')!.disabled,false);
 });
+
+test('open enterprise controls cannot save or navigate for a previous airline', async t => {
+    for (const tab of [0,3]) {
+        const p = enterprise(t, tab, tab ? schedule : overview);
+        p.load(tab ? 'content_flightSchedule.js' : 'content_enterpriseOverview.js');
+        const selector = tab ? '#aes-extractSchedule-btn' : '#aes-panel-airline-competitive-monitoring input';
+        await until(() => p.w.document.querySelector(selector));
+        const script = p.w.document.querySelector('script')!;
+        script.textContent = script.textContent!.replace('"fixedEnterpriseId":42','"fixedEnterpriseId":77');
+        p.w.document.querySelector<HTMLElement>(selector)!.click();
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(p.saved[key], undefined);
+        assert.equal(p.saved.paine99schedule, undefined);
+        assert.deepEqual(p.navigations, []);
+    }
+});
