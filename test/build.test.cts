@@ -82,7 +82,7 @@ test('each game route has one isolated startup with just its own features', () =
     };
     const aircraft = ['content_aircraftFlights.js', 'content_aircraftFlightPlan.js'];
     const cases: Record<string,string[]> = {
-        '/app/enterprise/dashboard;jsessionid=test': ['content_dashboard.js'],
+        '/app/enterprise/dashboard;jsessionid=test': ['content_dashboard.js','modules/dashboard-recovery.js'],
         '/app/enterprise/settings': ['content_settings.js'],
         '/app/com/inventory/AAABBB': ['modules/inventory/validation.js','content_inventory.js'],
         '/app/info/enterprises/42?tab=3': ['content_flightSchedule.js','content_enterpriseOverview.js'],

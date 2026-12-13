@@ -487,3 +487,61 @@ test('salary status retains confirmed dates even when another submission is pend
         assert.ok(row!.cells[1].querySelector<HTMLElement>('.'+tone));
     }
 });
+
+function simulateWatchdog(p: BrowserPage) {
+    const timeout = p.w.setTimeout;
+    let check!: () => void;
+    p.w.setTimeout = (fn,ms,...args) => {
+        if (ms === 1200 && typeof fn === 'function') {
+            check = () => fn(...args);
+            return 100001;
+        }
+        return timeout(fn,ms,...args);
+    };
+    p.load('modules/startup-diagnostics.js');
+    p.w.setTimeout = timeout;
+    return check;
+}
+
+test('the fallback starts once and a late primary cannot replace the recovered panel', async t => {
+    const p = dashboard(t);
+    const check = simulateWatchdog(p);
+    p.load('modules/dashboard-recovery.js');
+    check();
+    check();
+    await until(() => p.w.document.querySelector('#aes-select-dashboard-main'));
+    const panel = p.w.document.getElementById('aes-dashboard-root');
+    p.load('content_dashboard.js');
+    await new Promise(resolve => setTimeout(resolve, 30));
+    assert.equal(p.w.document.getElementById('aes-dashboard-root'),panel);
+    assert.equal(p.errors.length,0);
+});
+
+test('slow Dashboard context belongs to the primary and cannot launch the fallback', async t => {
+    const p = dashboard(t);
+    p.w.document.getElementById('enterprise-dashboard')!.remove();
+    const check = simulateWatchdog(p);
+    let attempts = 0;
+    p.w.AESStartup.registerDashboardRecovery(() => attempts++);
+    p.load('content_dashboard.js');
+    check();
+    assert.equal(attempts,0);
+    assert.equal(p.w.document.querySelector('#aes-startup-error'),null);
+});
+
+for (const scenario of ['disconnected','navigation','error-page','no-storage','no-backup']) {
+    test('Dashboard recovery stops safely on ' + scenario, async t => {
+        const p = dashboard(t);
+        const check = simulateWatchdog(p);
+        if (scenario !== 'no-backup') p.load('modules/dashboard-recovery.js');
+        if (scenario === 'disconnected') p.w.chrome.runtime.getManifest = () => { throw new Error('Extension context invalidated'); };
+        if (scenario === 'navigation') p.w.history.replaceState({},'', '/app/enterprise/settings');
+        if (scenario === 'error-page') p.w.document.title = 'Unexpected Error';
+        if (scenario === 'no-storage') Reflect.deleteProperty(p.w.chrome,'storage');
+        check();
+        await new Promise(resolve => setTimeout(resolve, 20));
+        assert.equal(p.w.document.querySelector('#aes-dashboard-root'),null);
+        assert.equal(p.calls.length,0);
+        if (scenario === 'no-backup' || scenario === 'no-storage') assert.ok(p.w.document.querySelector('#aes-startup-error'));
+    });
+}

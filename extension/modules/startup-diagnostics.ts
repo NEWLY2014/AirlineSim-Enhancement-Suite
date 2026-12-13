@@ -52,10 +52,56 @@ namespace AESStartup {
         catch { /* A disconnected document keeps its in-memory trace. */ }
     }
     let dashboardPhase: AESModel.StartupStatus['dashboardPhase'] = 'not-started';
+    let fallback: (() => void) | undefined;
+    let recovering = false;
+    const initialPath = location.pathname;
+    export function dashboardEntryNeeded() {
+        return dashboard && location.pathname === initialPath && dashboardPhase === 'not-started';
+    }
+    export function registerDashboardRecovery(start: () => void) {
+        if (dashboardEntryNeeded()) fallback = start;
+    }
+    function checkDashboardEntry() {
+        if (!dashboardEntryNeeded() || recovering || runtimeDisconnected()) return;
+        if (typeof AESGamePage !== 'undefined' && AESGamePage.isErrorDocument(document)) return;
+        trace('dashboard-entry-absent');
+        if (!available() || typeof AESGamePage === 'undefined' || typeof AESI18n === 'undefined' ||
+            typeof $ !== 'function' || !storageAvailable()) {
+            trace('dashboard-recovery-blocked');
+            if (!storageAvailable()) report('storage', new Error('chrome.storage.local is unavailable'), 'storage');
+            else report('helpers', new Error('Dashboard dependencies unavailable'), 'shared');
+            return;
+        }
+        const start = fallback;
+        fallback = undefined;
+        if (!start) {
+            trace('dashboard-recovery-unavailable');
+            report('content_dashboard', new Error('Dashboard entry unavailable'), 'init');
+            return;
+        }
+        recovering = true;
+        trace('dashboard-recovery-start');
+        try {
+            start();
+            if (dashboardEntryNeeded()) throw new Error('Dashboard did not start');
+        } catch (error) {
+            recovering = false;
+            trace('dashboard-recovery-failed');
+            report('content_dashboard', error, classify(error) || 'init');
+        }
+    }
     export function setDashboardPhase(phase: AESModel.DashboardPhase) {
         if (!dashboard || dashboardPhase === phase) return;
         dashboardPhase = phase;
         trace('dashboard-' + phase);
+        if (recovering && (phase === 'mounted' || phase === 'settings-failed')) {
+            recovering = false;
+            trace(phase === 'mounted' ? 'dashboard-recovery-mounted' : 'dashboard-recovery-failed');
+            if (phase === 'mounted' && shown === 'init' && failedModule === 'content_dashboard.js') {
+                banner?.remove();
+                shown = undefined;
+            }
+        }
     }
     let ownsMenu: ((menu: Element) => boolean) | undefined;
     export function registerMenuProbe(probe: (menu: Element) => boolean) {
@@ -69,12 +115,15 @@ namespace AESStartup {
     }
     if (dashboard) {
         trace('script-start');
+        // One check per document, independent of the worker's lifetime and tab focus.
+        window.setTimeout(checkDashboardEntry, 1200);
         const navigation = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
         if (navigation) trace(navigation.type);
         if ((document as Document & {wasDiscarded?:boolean}).wasDiscarded) trace('discard-reload');
         window.addEventListener('pageshow', event => { if (event.persisted) trace('bfcache-restore'); });
     }
     let shown: Kind | undefined;
+    let failedModule: string | undefined;
     let banner: HTMLElement | undefined;
     let waitingModule: string | undefined;
     export function targetReady(module: string) {
@@ -133,6 +182,10 @@ namespace AESStartup {
     }
     export function report(module:string,error:unknown,kind:Kind='init') {
         featureStage(module, 'failed');
+        if (recovering && module === 'content_dashboard' && kind !== 'target') {
+            recovering = false;
+            trace('dashboard-recovery-failed');
+        }
         if(shown === 'updated')return;
         if (runtimeDisconnected()) kind = 'updated';
         if (shown) {
@@ -140,6 +193,7 @@ namespace AESStartup {
             banner?.remove();
         }
         shown=kind;
+        failedModule=module;
         trace('failure-' + kind, module);
         waitingModule = kind === 'target' ? module : undefined;
         const details=JSON.stringify({version,browser:navigator.userAgent,page:diagnosticPage(location),

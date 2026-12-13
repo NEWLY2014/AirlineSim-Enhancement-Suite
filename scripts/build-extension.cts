@@ -64,6 +64,14 @@ for (const [entry, modules] of Object.entries(pageModules)) {
     writeFileSync(join(output, entry), files.map(file => readFileSync(join(output, file), 'utf8')).join('\n;\n'));
 }
 
+// Compile both paths from the same source. The backup has a separate script
+// resource and function scope, so a missing or broken primary file cannot
+// prevent registration or redeclare the primary script's global bindings.
+const recoveryPath = join(output, 'modules/dashboard-recovery.js');
+const dashboardSource = readFileSync(join(output, 'content_dashboard.js'), 'utf8');
+writeFileSync(recoveryPath, readFileSync(recoveryPath, 'utf8') +
+    '\nfunction startBundledDashboard() {\n' + dashboardSource + '\n}\n');
+
 // Emit one isolated-world registration per route. Keep the planner's MAIN-world
 // listener independent and load only the feature files used on the current page.
 const manifestPath = join(output, 'manifest.json');

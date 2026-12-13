@@ -58,7 +58,7 @@
             ]
         },
         {
-            "js": ["content_dashboard.js"],
+            "js": ["content_dashboard.js", "modules/dashboard-recovery.js"],
             "matches": ["https://*.airlinesim.aero/app/enterprise/dashboard*"]
         },
         {
