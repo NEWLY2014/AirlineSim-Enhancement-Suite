@@ -522,3 +522,21 @@ test('permanent failure reading flight profits keeps the previous data and shows
     assert.match(p.w.$('#aes-startup-error').text(), /Copy diagnostics/);
     assert.equal(p.saved.paineaircraftFlights123.profit, 777);
 });
+
+test('aircraft summary retains its last value when the owner changes during a fleet read', async t => {
+    const p = flights(t, rows, {paineaircraftFlights123:{profit:777}});
+    const get = p.w.chrome.storage.local.get;
+    let resume: (() => void) | undefined;
+    p.w.chrome.storage.local.get = (keys, callback) => {
+        if (Array.isArray(keys) && keys.includes(fleetKey)) resume = () => get(keys,callback);
+        else return get(keys,callback);
+    };
+    p.load('content_aircraftFlights.js');
+    await until(() => resume);
+    const script = p.w.document.querySelector('script')!;
+    script.textContent = script.textContent!.replace('"fixedEnterpriseId":42','"fixedEnterpriseId":77');
+    resume!();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(p.saved.paineaircraftFlights123,{profit:777});
+    assert.equal(p.w.document.querySelector('.aes-aircraft-flights-block'),null);
+});

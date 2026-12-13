@@ -9,6 +9,8 @@ let summaryBaseline: unknown;
 let sourceTable: Element | null = null;
 let sourceRows: HTMLTableRowElement[] = [];
 let loadingFlights = false;
+let flightPageCurrent: () => boolean;
+
 let renderedControls: HTMLElement | undefined;
 let aircraftFlightData: AESModel.AircraftFlightData;
 let aircraftFlightAirline: AESModel.Airline;
@@ -40,6 +42,8 @@ async function initializeAircraftFlights() {
     try {
         sourceTable = document.querySelector('#aircraft-flight-instances-table');
         sourceRows = Array.from(sourceTable!.querySelectorAll<HTMLTableRowElement>('tbody tr'));
+        const context = AESRead.context(), table = sourceTable;
+        flightPageCurrent = () => context() && !!table?.isConnected && matchesFlightRows(table);
         watchAircraftFlightsTableLayout();
         await loadAircraftFlights();
     } finally {
@@ -92,6 +96,7 @@ async function getStorageData() {
         else AES.reportContentScriptError('content_aircraftFlights', error);
         return;
     }
+    if (!flightPageCurrent()) return;
     summaryBaseline = AES.cloneData(result[summaryKey]);
     const flightPlanHubData: unknown = result[flightPlanHubKey];
     if (
@@ -118,7 +123,7 @@ async function getStorageData() {
     getTotalProfit();
     if (!sourceTable?.isConnected || !matchesFlightRows(sourceTable)) return;
     if (sourceRows.length) await syncFleetHubData();
-    display();
+    if (flightPageCurrent()) display();
 }
 
 function getTotalProfit() {
@@ -157,7 +162,10 @@ function persistAircraftFlightSummary(callback?: () => void, failed?: (error: Er
         totalFlights: aircraftFlightData.totalFlights,
         type: aircraftFlightData.type,
     }
+    const current = flightPageCurrent;
+    if (!current()) return failed?.(new Error(AESI18n.t('The page changed.')));
     void AES.patchRecord(key,summaryBaseline,saveData).then(value => {
+        if (!current()) return failed?.(new Error(AESI18n.t('The page changed.')));
         summaryBaseline = AES.cloneData(value);
         callback?.();
     },error => {
@@ -341,7 +349,7 @@ function getFlightsForProfitExtraction(type: 'all' | 'finished') {
 
 async function extractAllFlightProfit(type: 'all' | 'finished', progressCallback?: (progress: AESModel.FlightExtractionProgress) => void) {
     const flights = getFlightsForProfitExtraction(type);
-    const samePage = AESRead.context();
+    const samePage = flightPageCurrent;
     const current = () => samePage() && !!sourceTable?.isConnected && matchesFlightRows(sourceTable);
     let failed = 0;
     let lastError = '';
@@ -858,7 +866,7 @@ function getHubStats(flights: AESModel.AircraftFlight[]) {
 async function syncFleetHubData() {
     try {
         const matches = await readAircraftFleetMatches();
-        if (!sourceTable?.isConnected || !matchesFlightRows(sourceTable)) return;
+        if (!flightPageCurrent()) return;
         for (const match of matches) {
             const aircraft = match.aircraft;
             const detected = aircraftFlightData.hubDetected || '';
@@ -874,7 +882,7 @@ async function syncFleetHubData() {
                 await AES.patchRecord(match.key, fleetBaselines.get(match.fleetData), match.fleetData);
             }
         }
-        if (sourceTable.isConnected && matchesFlightRows(sourceTable)) {
+        if (flightPageCurrent()) {
             await new Promise<void>((resolve, reject) => persistAircraftFlightSummary(resolve, reject));
         }
     } catch (error) {
@@ -883,6 +891,7 @@ async function syncFleetHubData() {
 }
 
 function updateHubOverride(override: string) {
+    const current = flightPageCurrent;
     resolveAircraftFleetMatches(function(matches) {
         if (!matches.length) {
             showAircraftFlightsNotification(AESI18n.t('Extract fleet data first'), 'error');
@@ -894,7 +903,7 @@ function updateHubOverride(override: string) {
             match.aircraft.hubOverride = override;
             match.aircraft.hubEffective = override;
             void AES.patchRecord(match.key, fleetBaselines.get(match.fleetData), match.fleetData).then(function() {
-                if (!storageCallbackSucceeded()) return;
+                if (!current() || !storageCallbackSucceeded()) return;
                 pending--;
                 if (!pending) {
                     aircraftFlightData.hubOverride = override;
@@ -910,6 +919,7 @@ function updateHubOverride(override: string) {
 }
 
 function resetHubOverride() {
+    const current = flightPageCurrent;
     resolveAircraftFleetMatches(function(matches) {
         if (!matches.length) {
             showAircraftFlightsNotification(AESI18n.t('Extract fleet data first'), 'error');
@@ -921,7 +931,7 @@ function resetHubOverride() {
             match.aircraft.hubOverride = '';
             match.aircraft.hubEffective = match.aircraft.hubDetected || aircraftFlightData.hubDetected || '';
             void AES.patchRecord(match.key, fleetBaselines.get(match.fleetData), match.fleetData).then(function() {
-                if (!storageCallbackSucceeded()) return;
+                if (!current() || !storageCallbackSucceeded()) return;
                 pending--;
                 if (!pending) {
                     aircraftFlightData.hubOverride = '';
@@ -958,7 +968,8 @@ async function readAircraftFleetMatches(): Promise<AESModel.AircraftFleetMatch[]
 }
 
 function resolveAircraftFleetMatches(callback: (matches: AESModel.AircraftFleetMatch[]) => void) {
-    void readAircraftFleetMatches().then(callback).catch(error => {
+    const current = flightPageCurrent;
+    void readAircraftFleetMatches().then(matches => { if (current()) callback(matches); }).catch(error => {
         if (AES.isContextActive()) AES.reportContentScriptError('content_aircraftFlights', error);
     });
 }
