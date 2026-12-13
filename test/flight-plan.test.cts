@@ -271,6 +271,19 @@ test('extension disconnection while applying prevents subsequent form submission
     assert.deepEqual(p.saved[jobKey],before);
 });
 
+test('switching airlines during a planner response prevents subsequent form submission', async t => {
+    const p = page(t, {data:{[templateKey]:template()}});
+    p.serverDelay = 80;
+    await load(p);
+    button(p, 'Start scheduling')!.click();
+    await until(() => p.pendingUpdates === 1);
+    const script = p.w.document.querySelector('script')!;
+    script.textContent = script.textContent!.replace('"fixedEnterpriseId":42', '"fixedEnterpriseId":77');
+    await waitForPlanner(() => p.submissions.length || /page changed/i.test(p.w.document.body.textContent));
+    assert.equal(p.submissions.length, 0);
+    assert.notEqual(p.saved[jobKey]?.status, 'waitForApply');
+});
+
 test('duplicate start clicks produce only one form submission', async t => {
     const p = page(t,{data:{[templateKey]:template()}});
     await load(p);

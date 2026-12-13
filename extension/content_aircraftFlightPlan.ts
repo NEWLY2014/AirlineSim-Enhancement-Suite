@@ -25,6 +25,12 @@ let jobToken: string | null = null;
 
 function afp_assertContextActive() {
     if (!AES.isContextActive()) throw new FlightPlanCancelled(AESI18n.t('The page changed.'));
+    if (AES.getCurrentAirline().id !== aircraftFlightPlanState.airline.id ||
+        afp_getCurrentAircraft().id !== aircraftFlightPlanState.aircraft.id) {
+        const message = AESI18n.t('The page changed.');
+        afp_setRuntimeMessage(message, 'error');
+        throw new FlightPlanCancelled(message);
+    }
 }
 
 function afp_assertJobAction() {
