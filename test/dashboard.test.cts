@@ -545,3 +545,19 @@ for (const scenario of ['disconnected','navigation','error-page','no-storage','n
         if (scenario === 'no-backup' || scenario === 'no-storage') assert.ok(p.w.document.querySelector('#aes-startup-error'));
     });
 }
+
+test('a primary parse failure leaves shared scripts and the Dashboard fallback usable', async t => {
+    const {source} = require('./support/browser.cts') as import('./support/browser.cts').API;
+    const group = (JSON.parse(source('manifest.json')) as chrome.runtime.ManifestV3)
+        .content_scripts!.find(item => item.js!.includes('content_dashboard.js'))!;
+    const p = browser(t,{helpers:false,path:'/app/enterprise/dashboard',html:header+'<main id="enterprise-dashboard"></main>'});
+    const check = simulateWatchdog(p);
+    for (const file of group.js!.slice(1)) {
+        if (file === 'content_dashboard.js') {
+            assert.throws(() => p.run(source(file)+'\nconst broken = ;'), {name:'SyntaxError'});
+        } else p.load(file);
+    }
+    check();
+    await until(()=>p.w.document.querySelector('#aes-select-dashboard-main') && p.w.document.querySelector('#aes-menu'));
+    assert.equal(p.w.document.querySelectorAll('#aes-dashboard-root').length,1);
+});
