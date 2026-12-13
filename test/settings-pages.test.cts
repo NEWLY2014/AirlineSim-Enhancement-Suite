@@ -544,3 +544,22 @@ test('legacy string switches agree with runtime and do not enable disabled autom
     p.w.document.querySelector<HTMLElement>('#aes-settings-group-2')!.click();
     assert.equal(p.w.document.querySelector<HTMLInputElement>('#aes-settings-section-2 input')!.checked,false);
 });
+
+test('an interrupted salary batch cannot resume on page load or follow an airline change', async t => {
+    const p = browser(t, { html: staff, path: '/action/enterprise/staffOverview', data: {
+        settings: { personnelManagement: { type: 'absolute', value: 50, auto: 1, alreadyUpdated: [] } }
+    } });
+    let requests = 0;
+    p.w.fetch = async () => { requests++; throw new Error('unexpected salary request'); };
+    p.load('content_personnelManagement.js');
+    await until(() => p.w.document.querySelector(".aes-personnel-management-apply"));
+    assert.equal(p.saved.settings.personnelManagement.auto, 0);
+    assert.equal(requests, 0);
+    const script = p.w.document.querySelector('script')!;
+    script.textContent = script.textContent!.replace('"fixedEnterpriseId":42','"fixedEnterpriseId":77');
+    const button = p.w.document.querySelector<HTMLButtonElement>('.aes-personnel-management-apply')!;
+    button.click();
+    await until(() => !button.disabled);
+    assert.equal(requests, 0);
+    assert.equal(p.saved.paine42personnelManagement, undefined);
+});

@@ -3,6 +3,7 @@
 //MAIN
 //Global vars
 var settings: Record<string, unknown>;
+let current: () => boolean;
 var server: string;
 var airline: AESModel.Airline;
 var personnelNotifications: Notifications | undefined;
@@ -16,8 +17,9 @@ interface SalaryChange {
 const submittedSalaryForms = new WeakSet<HTMLFormElement>();
 AES.runContentScript("content_personnelManagement", function() {
     AES.waitForElement(() => getPersonnelManagementHeading().length && AES.hasCurrentAirlineContext(true), function() {
+        current = AESRead.context();
         chrome.storage.local.get(['settings'], function(result) {
-            if (!AES.isContextActive()) return;
+            if (!current()) return;
             if (chrome.runtime.lastError) {
                 AES.reportContentScriptError('content_personnelManagement', new Error(chrome.runtime.lastError.message));
                 return;
@@ -25,12 +27,12 @@ AES.runContentScript("content_personnelManagement", function() {
             server = AES.getServerName();
             airline = AES.getCurrentAirline();
             settings = AES.isRecord(result.settings) ? result.settings : {};
-            if (isPersonnelSettings(settings.personnelManagement)) {
+            if (isPersonnelSettings(settings.personnelManagement) && !settings.personnelManagement.auto) {
                 AES.tryRun('content_personnelManagement', displayPersonnelManagement);
                 return;
             }
             AES.updateSettings(function(currentSettings) {
-                ensurePersonnelManagementSettings(currentSettings);
+                ensurePersonnelManagementSettings(currentSettings).auto = 0;
             }, function(updatedSettings) {
                 settings = updatedSettings;
                 displayPersonnelManagement();
@@ -43,6 +45,7 @@ AES.runContentScript("content_personnelManagement", function() {
 });
 
 function displayPersonnelManagement() {
+    if (!current()) return;
     let input = $('<input type="text" id="aes-input-personnelManagement-value" class="form-control number aes-personnel-management-value" inputmode="numeric">').val(ensurePersonnelManagementSettings(settings).value);
 
     let option = [];
@@ -101,13 +104,6 @@ function displayPersonnelManagement() {
         salaryUpdate(type, value, { actionButton: btn });
     });
 
-    //Automation
-    const personnel = ensurePersonnelManagementSettings(settings);
-    if (personnel.auto) {
-        setPersonnelManagementBusy(btn, true);
-        salaryUpdate(personnel.type, personnel.value, { actionButton: btn });
-    }
-
     //Previous data
     let key = server + airline.id + "personnelManagement";
     chrome.storage.local.get([key], function(result) {
@@ -124,14 +120,16 @@ function displayPersonnelManagement() {
 }
 
 function salaryUpdate(type: AESModel.PersonnelSettings["type"], value: number, options: AESModel.SalaryUpdateOptions) {
+    if (!current()) return failSalaryUpdate(AESI18n.t('The page changed.'), options);
     AES.updateSettings(function(currentSettings) {
         let personnelSettings = ensurePersonnelManagementSettings(currentSettings);
         personnelSettings.type = type;
         personnelSettings.value = value;
-        personnelSettings.auto = 1;
+        personnelSettings.auto = 0;
         personnelSettings.alreadyUpdated = [];
     }, function(updatedSettings) {
         settings = updatedSettings;
+        if (!current() || !options.actionButton?.[0]?.isConnected) return failSalaryUpdate(AESI18n.t('The page changed.'), options);
         const changes: SalaryChange[] = [];
         const staffTableInfo = getStaffSalaryTableInfo();
 
@@ -177,13 +175,12 @@ function salaryUpdate(type: AESModel.PersonnelSettings["type"], value: number, o
         }
 
         finishSalaryUpdate(changes, options);
-    });
+    }, error => failSalaryUpdate(error.message, options));
 }
 
 /** Dispatch ordinary salary form POSTs without letting a response unload the batch. */
 async function submitSalaryChanges(changes: SalaryChange[]) {
     const forms = new Set<HTMLFormElement>();
-    const current = AESRead.context();
     const submissions = changes.flatMap(({button, target}) => {
         const form = button.closest('form')[0] as HTMLFormElement | undefined;
         if (!form || forms.has(form)) return [];
@@ -195,12 +192,19 @@ async function submitSalaryChanges(changes: SalaryChange[]) {
             action.pathname !== '/action/enterprise/staffOverview' || action.search || action.hash) {
             throw new Error(AESI18n.t('Salary buttons not found. AES could not submit the calculated salary changes.'));
         }
-        const body = new URLSearchParams();
-        for (const [name, value] of new FormData(form, submitter)) {
-            if (typeof value === 'string') body.append(name, value);
-        }
+        const serialize = () => {
+            const values = new URLSearchParams();
+            for (const [name, value] of new FormData(form, submitter)) {
+                if (typeof value === 'string') values.append(name, value);
+            }
+            return values;
+        };
+        const body = serialize();
+        const original = body.toString();
         body.set('amount', String(target));
-        return [{form, action, body}];
+        const unchanged = () => form.isConnected && submitter.form === form && !submitter.disabled &&
+            serialize().toString() === original;
+        return [{unchanged, action, body, form}];
     });
     let completed = 0;
     let stopped = false;
@@ -208,13 +212,13 @@ async function submitSalaryChanges(changes: SalaryChange[]) {
     const active = new Set<Promise<void>>();
     const progress = () => salaryStatus(AESI18n.t('Updating salaries: {0}/{1} completed.', {0:completed, 1:submissions.length}));
     progress();
-    const submit = async ({form, action, body}: typeof submissions[number]) => {
+    const submit = async ({unchanged, action, body, form}: typeof submissions[number]) => {
         const permit = await AES.queuePage(location.href, 'salary', () => current() && !stopped);
         if (stopped) { await permit.cancel(); return; }
         const controller = new AbortController();
         const timeout = window.setTimeout(() => controller.abort(), 20000);
         try {
-            if (!current() || !form.isConnected || Date.now() >= (permit.expires || 0)) throw new Error(AESI18n.t('The page changed.'));
+            if (!current() || !unchanged() || Date.now() >= (permit.expires || 0)) throw new Error(AESI18n.t('The page changed.'));
             submittedSalaryForms.add(form);
             const request = fetch(action.href, {method:'POST', body, credentials:'same-origin', signal:controller.signal});
             const [response] = await Promise.all([request, permit.dispatched()]);
@@ -535,59 +539,47 @@ function formatPersonnelLastUpdate(data: unknown) {
 }
 
 function failSalaryUpdate(message: string, options: AESModel.SalaryUpdateOptions = {}) {
-    options = options || {};
-    AES.updateSettings(function(currentSettings) {
-        ensurePersonnelManagementSettings(currentSettings).auto = 0;
-    }, function(finalSettings) {
-        settings = finalSettings;
-        setPersonnelManagementBusy(options.actionButton, false);
-        salaryStatus(message, 'bad');
-        showPersonnelNotification(message, 'error', 8000);
-    });
+    setPersonnelManagementBusy(options.actionButton, false);
+    salaryStatus(message, 'bad');
+    showPersonnelNotification(message, 'error', 8000);
 }
 
 function finishSalaryUpdate(changes: SalaryChange[], options: AESModel.SalaryUpdateOptions) {
-    AES.updateSettings(function(currentSettings) {
-        ensurePersonnelManagementSettings(currentSettings).auto = 0;
-    }, function(finalSettings) {
-        settings = finalSettings;
-        const key = server + airline.id + 'personnelManagement';
-        void (async () => {
-            const current = AESRead.context();
-            await submitSalaryChanges(changes);
-            if (!current()) return;
-            if (changes.length) {
-                try {
-                    const result = await verifySalaryChanges(changes, current);
-                    salaryStatus(result.message, result.details.length ? 'warning' : 'good');
-                    for (const detail of result.details) {
-                        $('#aes-salary-status').append($('<div>').text(detail));
-                    }
-                    if (result.details.length) {
-                        setPersonnelManagementBusy(options.actionButton, false);
-                        return;
-                    }
-                } catch (error) {
-                    failSalaryUpdate(AESI18n.t('Could not confirm salary update: {0}', {0:String(error)}), options);
+    const key = server + airline.id + 'personnelManagement';
+    void (async () => {
+        await submitSalaryChanges(changes);
+        if (!current()) throw new Error(AESI18n.t('The page changed.'));
+        if (changes.length) {
+            try {
+                const result = await verifySalaryChanges(changes, current);
+                salaryStatus(result.message, result.details.length ? 'warning' : 'good');
+                for (const detail of result.details) {
+                    $('#aes-salary-status').append($('<div>').text(detail));
+                }
+                if (result.details.length) {
+                    setPersonnelManagementBusy(options.actionButton, false);
                     return;
                 }
-            } else {
-                salaryStatus(AESI18n.t('All salaries are already at the target level.'), 'good');
+            } catch (error) {
+                failSalaryUpdate(AESI18n.t('Could not confirm salary update: {0}', {0:String(error)}), options);
+                return;
             }
-            const stored = await chrome.storage.local.get(key);
-            if (!AES.isContextActive()) return;
-            const today = AES.getServerDate();
-            const previous = AES.isRecord(stored[key]) ? stored[key] : {};
-            const data: Record<string,unknown> = {...previous, server, airline, type:'personnelManagement', date:today.date,time:today.time};
-            // Retire journals from versions that verified and resumed salary writes.
-            delete data.pending;
-            await AES.patchRecord(key, stored[key], data);
-            if (!AES.isContextActive()) return;
-            updatePersonnelLastUpdate(data);
+        } else {
+            salaryStatus(AESI18n.t('All salaries are already at the target level.'), 'good');
+        }
+        const stored = await chrome.storage.local.get(key);
+        if (!current()) throw new Error(AESI18n.t('The page changed.'));
+        const today = AES.getServerDate();
+        const previous = AES.isRecord(stored[key]) ? stored[key] : {};
+        const data: Record<string,unknown> = {...previous, server, airline, type:'personnelManagement', date:today.date,time:today.time};
+        // Retire journals from versions that verified and resumed salary writes.
+        delete data.pending;
+        await AES.patchRecord(key, stored[key], data);
+        if (!current()) throw new Error(AESI18n.t('The page changed.'));
+        updatePersonnelLastUpdate(data);
 
-            setPersonnelManagementBusy(options.actionButton,false);
-        })().catch(error => failSalaryUpdate(String(error),options));
-    });
+        setPersonnelManagementBusy(options.actionButton,false);
+    })().catch(error => failSalaryUpdate(String(error),options));
 }
 
 function getDefaultPersonnelManagementSettings(): AESModel.PersonnelSettings {
