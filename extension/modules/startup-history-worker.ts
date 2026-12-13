@@ -10,22 +10,46 @@
     }
     chrome.permissions.onAdded.addListener(change => permissionChange('game-permission-added', change));
     chrome.permissions.onRemoved.addListener(change => permissionChange('game-permission-removed', change));
+    const phases = new Set(['not-started','waiting-context','reading-settings','settings-failed','mounted','error-page']);
+    async function probe(tab: number) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const timeout = new Promise<string>(resolve => { timer = setTimeout(() => resolve('probe-timeout'), 3000); });
+            const ping = chrome.tabs.sendMessage(tab, {type:'AES_HISTORY_PING'}, {frameId:0}).then(reply => {
+                if (reply?.phase === 'other-page') return 'other-page';
+                return phases.has(reply?.phase) ? String(reply.phase) : 'probe-empty';
+            }, () => 'probe-unreachable');
+            return await Promise.race([ping,timeout]);
+        } finally { clearTimeout(timer); }
+    }
+    // Supersede a pending check when a tab navigates or closes.
+    const checking = new Map<number, symbol>();
+    chrome.tabs.onRemoved.addListener(tab => { checking.delete(tab); });
     chrome.tabs.onUpdated.addListener((tab, change, info) => {
+        if (change.status === 'loading' || change.url) checking.delete(tab);
         if (change.status !== 'complete') return;
         const match = dashboard.exec(info.url || '');
         if (!match) return;
         const fields = {tab, world:match[1]};
         record('activity', 'dashboard-load-complete', fields);
-        // A second observer can leave evidence even if content scripts never start.
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        const timeout = new Promise<string>(resolve => { timer = setTimeout(() => resolve('probe-timeout'), 3000); });
-        const probe = chrome.tabs.sendMessage(tab, {type:'AES_HISTORY_PING'}, {frameId:0})
-            .then(reply => reply === true ? 'probe-answered' : 'probe-empty',
-                () => 'probe-unreachable');
-        void Promise.race([probe, timeout]).then(event => {
-            clearTimeout(timer);
-            record(event === 'probe-answered' ? 'activity' : 'changes', event, fields);
-        });
+        const token = Symbol();
+        checking.set(tab, token);
+        void (async () => {
+            for (let attempt = 0; attempt < 2; attempt++) {
+                const phase = await probe(tab);
+                if (checking.get(tab) !== token || phase === 'other-page') return;
+                const answered = phases.has(phase);
+                if (answered) record('activity','probe-answered',{...fields,detail:phase});
+                if (answered && phase !== 'not-started') return;
+                if (attempt) {
+                    record('changes', answered ? 'dashboard-entry-missing' : phase, fields);
+                    return;
+                }
+                record('activity','probe-retry',{...fields,detail:phase});
+                await new Promise(resolve => setTimeout(resolve, 2000));
+                if (checking.get(tab) !== token) return;
+            }
+        })().finally(() => { if (checking.get(tab) === token) checking.delete(tab); });
     });
     const stages = new Set(['script-start','reload','navigate','back_forward','discard-reload','bfcache-restore',
         'dashboard-waiting-context','dashboard-reading-settings','dashboard-settings-failed','dashboard-mounted',

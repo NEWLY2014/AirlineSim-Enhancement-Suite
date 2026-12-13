@@ -182,7 +182,8 @@ namespace AESStartup {
         chrome.runtime.onMessage?.addListener((message, sender, reply) => {
             if (message?.type === 'AES_HISTORY_PING' && chrome.runtime.id && sender.id === chrome.runtime.id &&
                 sender.url === chrome.runtime.getURL('background.js')) {
-                reply(true);
+                const errorPage = typeof AESGamePage !== 'undefined' && AESGamePage.isErrorDocument(document);
+                reply({phase: !dashboard ? 'other-page' : errorPage ? 'error-page' : dashboardPhase});
                 return;
             }
             if (message?.type !== 'AES_STARTUP_STATUS' || !chrome.runtime.id ||

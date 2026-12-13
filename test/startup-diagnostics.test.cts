@@ -142,6 +142,9 @@ test('only the extension popup and options page can request the current startup 
     assert.equal(query({...popup, url:'chrome-extension://aes/other.html'}), undefined);
     assert.equal(query({...popup, url:'https://paine.airlinesim.aero/app/example'}), undefined);
     assert.equal(query(popup, 'AES_OTHER'), undefined);
+    const worker = {...popup, url:'chrome-extension://aes/background.js'};
+    assert.equal(query(popup, 'AES_HISTORY_PING'), undefined);
+    assert.deepEqual(query(worker, 'AES_HISTORY_PING'), {phase:'not-started'});
     const initial = {
         version:'0.9.0.10', readyState:w.document.readyState, sharedComponentsAvailable:false,
         storageInterfaceAvailable:true, preferenceReadStatus:undefined, serverErrorDocument:false, menuMounted:false, failureCode:null
@@ -164,6 +167,7 @@ test('only the extension popup and options page can request the current startup 
     w.AESStartup.setDashboardPhase('reading-settings');
     w.AESStartup.setDashboardPhase('settings-failed');
     w.AESStartup.setDashboardPhase('settings-failed');
+    assert.deepEqual(query(worker, 'AES_HISTORY_PING'), {phase:'settings-failed'});
     const failedRead = query({...popup, url:'chrome-extension://aes/options.html'}) as {dashboardPhase:string; recent:{stage:string}[]};
     assert.equal(failedRead.dashboardPhase, 'settings-failed');
     assert.deepEqual(failedRead.recent.map(entry => entry.stage), ['script-start','dashboard-reading-settings','dashboard-settings-failed']);
